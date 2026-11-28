@@ -2,12 +2,21 @@ package arcships.rutis
 
 import arcships.rutis.internal.AppLink
 import arcships.rutis.internal.AppLinks
+import arcships.rutis.internal.LinkConnection
 import arcships.rutis.internal.RuntimeSession
+import arcships.rutis.advanced.IMPLEMENTATION
+import arcships.rutis.advanced.VERSION
 import arcships.rutis.internal.peer.ENDPOINT_PROTOCOL
 import arcships.rutis.internal.peer.Endpoint
+import arcships.rutis.internal.peer.SESSION_CAPABILITIES
+import arcships.rutis.internal.peer.chunkMinMessageLimit
+import arcships.rutis.internal.peer.helloSize
 import arcships.rutis.internal.peer.validId
+import arcships.rutis.internal.remote.Connection
+import arcships.rutis.internal.remote.DialException
 import arcships.rutis.internal.remote.Dialing
 import arcships.rutis.internal.remote.Ended
+import arcships.rutis.internal.remote.Failure
 import arcships.rutis.internal.remote.Heartbeat
 import arcships.rutis.internal.remote.ListenAddress
 import arcships.rutis.internal.remote.Listening
@@ -17,10 +26,18 @@ import arcships.rutis.internal.remote.Tls
 import arcships.rutis.internal.remote.WebSocketDialer
 import arcships.rutis.internal.remote.WebSocketServer
 import arcships.rutis.internal.remote.dialHost
-import arcships.rutis.internal.refusedLine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -92,6 +109,10 @@ class RutisApp internal constructor(
     private val log: (String) -> Unit,
     /** What a start connects with: the real WebSocket links, or a test's (#1274). */
     private val links: AppLinks,
+    /** The app's own link; null for the built-in WebSocket connections. */
+    private val link: RutisLink? = null,
+    /** The session's reassembly/transfer cap for a custom link; null reads RUTIS_MAX_TRANSFER or 256 MiB. */
+    private val maxTransfer: Long? = null,
 ) {
     constructor(
         plugins: List<Plugin>,
@@ -106,6 +127,23 @@ class RutisApp internal constructor(
         shutdownTimeout: Duration = 10.seconds,
         log: (String) -> Unit = { System.err.println("rutis: $it") },
     ) : this(plugins, configs, connect, listen, id, token, peer, trust, certificate, shutdownTimeout, log, AppLinks.REAL)
+
+    /**
+     * Connects through the app's own [link]. Admission, credentials,
+     * certificates and identity stay in the link; [maxTransfer] is the
+     * session's reassembly/transfer cap, null reading `RUTIS_MAX_TRANSFER`
+     * or 256 MiB.
+     */
+    constructor(
+        plugins: List<Plugin>,
+        configs: Map<String, Any?> = emptyMap(),
+        link: RutisLink,
+        id: String,
+        peer: String? = null,
+        maxTransfer: Long? = null,
+        shutdownTimeout: Duration = 10.seconds,
+        log: (String) -> Unit = { System.err.println("rutis: $it") },
+    ) : this(plugins, configs, null, null, id, "", peer, null, null, shutdownTimeout, log, AppLinks.REAL, link, maxTransfer)
 
     private val endpoint: Endpoint
 
@@ -144,7 +182,10 @@ class RutisApp internal constructor(
 
     init {
         RuntimeSession.checkPlugins(plugins)
-        require((connect == null) != (listen == null)) { "rutis: give connect (an access point to dial) or listen (an address to wait on), not both" }
+        require(listOfNotNull(connect, listen, link).size == 1) {
+            "rutis: give connect (an access point to dial), listen (an address to wait on), or link (an app's own connection), exactly one"
+        }
+        require(maxTransfer == null || maxTransfer > 0) { "rutis: maxTransfer must be positive" }
         require(validId(id)) { "rutis: invalid id $id: use lower-case letters, digits and -" }
         require(peer == null || validId(peer)) { "rutis: invalid peer $peer: use lower-case letters, digits and -" }
         require(shutdownTimeout.isPositive()) { "rutis: shutdownTimeout must be positive" }
@@ -213,12 +254,19 @@ class RutisApp internal constructor(
             }
         }
         val ended = try {
-            if (connect != null) dial(started, connect) else listen(started, listen!!)
+            when {
+                connect != null -> dial(started, connect)
+                listen != null -> listen(started, listen!!)
+                else -> custom(started, link!!)
+            }
         } catch (e: Exception) {
             Ended.Refused(e.message ?: e.toString())
         }
         val reason = when (ended) {
-            is Ended.Refused -> refusedLine(ended.reason).also(log)
+            is Ended.Refused -> {
+                log(ended.text)
+                ended.state
+            }
             is Ended.Stopped -> if (ended.clean) null else "cleanups did not finish within ${shutdownTimeout.inWholeMilliseconds} ms".also(log)
         }
         synchronized(lock) {
@@ -316,6 +364,73 @@ class RutisApp internal constructor(
         ) ?: return Ended.Stopped(true)
         link.bound?.let { log("listening on $it") }
         return link.run()
+    }
+
+    private fun custom(started: Run, link: RutisLink): Ended {
+        val retry = Retry()
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val dialJob = AtomicReference<Job?>(null)
+        val dial: () -> Connection = {
+            val job = scope.async { link.connect() }
+            dialJob.set(job)
+            try {
+                val connection = LinkConnection(runBlocking { job.await() })
+                val min = maxOf(
+                    helloSize(
+                        endpoint,
+                        mapOf("name" to IMPLEMENTATION, "version" to VERSION),
+                        SESSION_CAPABILITIES,
+                    ),
+                    chunkMinMessageLimit("${endpoint.local}:1"),
+                )
+                val size = connection.maxMessage
+                if (size <= 0) {
+                    connection.close("channel maxMessage must be positive")
+                    throw DialException(Failure.Channel, "channel maxMessage must be positive")
+                }
+                if (size < min) {
+                    connection.close("channel maxMessage is too small")
+                    throw DialException(
+                        Failure.Channel,
+                        "channel maxMessage $size is too small: at least $min bytes, the session's greeting and one chunk frame",
+                    )
+                }
+                connection
+            } catch (_: CancellationException) {
+                throw DialException(Failure.Retryable, "stopped")
+            } catch (e: RutisLinkException.Refused) {
+                throw DialException(Failure.Refused, e.reason)
+            } catch (e: RutisLinkException.Retry) {
+                throw DialException(Failure.Retryable, e.reason)
+            } catch (e: DialException) {
+                throw e
+            } catch (e: Exception) {
+                throw DialException(Failure.Retryable, e.message ?: e.toString())
+            }
+        }
+        val dialing = Dialing(
+            address = link.description,
+            endpoint = endpoint,
+            plugins = plugins,
+            retry = retry,
+            dial = dial,
+            say = log,
+            status = status(started),
+            shutdownMillis = shutdownTimeout.inWholeMilliseconds,
+            own = own,
+            maxTransfer = maxTransfer,
+            connectedAs = false,
+            cancelDial = {
+                dialJob.getAndSet(null)?.cancel()
+                scope.cancel()
+            },
+        )
+        val run = connecting(started, make = { dialing }, stop = Dialing::stop) ?: return Ended.Stopped(true)
+        return try {
+            run.run()
+        } finally {
+            scope.cancel()
+        }
     }
 
     private companion object {
