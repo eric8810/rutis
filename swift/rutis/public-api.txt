@@ -195,6 +195,7 @@ RutisExportable.rutisMethods()  swift.method
 RutisLink  swift.protocol
 RutisLink.connect()  swift.method
 RutisLink.description  swift.property
+RutisLink.description  swift.property
 RutisLinkError  swift.enum
 RutisLinkError.refused(reason:)  swift.enum.case
 RutisLinkError.retry(reason:)  swift.enum.case
