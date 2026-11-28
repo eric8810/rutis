@@ -496,9 +496,9 @@ async fn a_relay_carries_17_mib(root: &Ctx) {
     let reply = contacts
         .invoke("echo", RpcValue::List(vec![RpcValue::Bytes(big.clone())]))
         .unwrap();
-    // Three HANG_GUARDs: 17 MiB each way, beside the other runtime tests
-    // (#238).
-    let reply = Guard(HANG_GUARD * 3)
+    // Six HANG_GUARDs: 17 MiB each way, beside the whole runtime suite
+    // (#238). The echo doubles the work of the former one-way calls.
+    let reply = Guard(HANG_GUARD * 6)
         .within("the 17 MiB call", settle(reply))
         .await
         .unwrap();
