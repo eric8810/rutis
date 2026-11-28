@@ -89,6 +89,8 @@ The SDK does not do: foreground/background handling, background keep-alive, push
 
 Everything follows [Remote runtimes: dialing out and dynamic connections](design-remote-runtime-dial-2026-10-14.en.md):
 
+- An app may instead hand over its own link (RCP, a private transport) without the built-in WebSocket; see [Custom channels in the mobile SDKs](design-mobile-custom-channel-2026-11-29.en.md).
+
 - The app dials out by IP or server name to a rutis access point; non-loopback must use `wss://` (dial-out design §3).
 - Connections are told apart by an id the app reports itself; during the transition a shared token is used; identity, pairing and revocation belong to a future management service (dial-out design §5).
 - Reconnection and takeover by the same id follow dial-out design §6; disconnecting unloads the connection's session and the `<id>:<plugin>` under it. Swift / Kotlin pass the same conformance tests.

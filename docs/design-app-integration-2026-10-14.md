@@ -89,6 +89,8 @@ SDK 不做：前后台切换处理、后台保活、推送唤醒、电池优化�
 
 全部按 [远程运行时：拨出与动态接入](design-remote-runtime-dial-2026-10-14.md)：
 
+- 应用也可以交出自己的 link（RCP、私有传输），不经过内置 WebSocket；见[移动 SDK 的自定义通道](design-mobile-custom-channel-2026-11-29.md)。
+
 - 应用按 IP 或服务器名拨出到 rutis 的接入点；非回环必须 `wss://`（拨出稿 §三）。
 - 连接以应用自报的 id 区分，过渡期用共享 token；身份、配对、吊销由将来的管理服务负责（拨出稿 §五）。
 - 重连、同 id 接管按拨出稿 §六；断开即卸载这条连接的 session 与其下的 `<id>:<插件>`。Swift / Kotlin 过同一套一致性测试。
