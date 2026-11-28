@@ -78,7 +78,10 @@ public final class arcships/rutis/Rutis$NoConfig {
 
 public final class arcships/rutis/RutisApp {
 	public static final field PROTOCOL Ljava/lang/String;
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;Larcships/rutis/RutisLink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;JLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;Larcships/rutis/RutisLink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Larcships/rutis/internal/AppLinks;Larcships/rutis/RutisLink;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getConnect ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
@@ -89,6 +92,18 @@ public final class arcships/rutis/RutisApp {
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun start ()V
 	public final fun stop ()V
+}
+
+public abstract interface class arcships/rutis/RutisChannel {
+	public abstract fun close ()V
+	public abstract fun getMaxMessage ()I
+	public abstract fun receive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun send ([BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class arcships/rutis/RutisChannelException : java/lang/Exception {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
 }
 
 public abstract interface annotation class arcships/rutis/RutisClient : java/lang/annotation/Annotation {
@@ -119,6 +134,29 @@ public final class arcships/rutis/RutisKt {
 	public static final fun service (Ljava/lang/Class;Ljava/util/Set;)Larcships/rutis/advanced/ServiceShape;
 	public static final fun service (Ljava/util/Map;)Larcships/rutis/advanced/ServiceShape;
 	public static synthetic fun service$default (Ljava/lang/Class;Ljava/util/Set;ILjava/lang/Object;)Larcships/rutis/advanced/ServiceShape;
+}
+
+public abstract interface class arcships/rutis/RutisLink {
+	public abstract fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getDescription ()Ljava/lang/String;
+}
+
+public final class arcships/rutis/RutisLink$DefaultImpls {
+	public static fun getDescription (Larcships/rutis/RutisLink;)Ljava/lang/String;
+}
+
+public abstract class arcships/rutis/RutisLinkException : java/lang/Exception {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class arcships/rutis/RutisLinkException$Refused : arcships/rutis/RutisLinkException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class arcships/rutis/RutisLinkException$Retry : arcships/rutis/RutisLinkException {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun getReason ()Ljava/lang/String;
 }
 
 public abstract interface annotation class arcships/rutis/RutisService : java/lang/annotation/Annotation {
@@ -460,8 +498,8 @@ public final class arcships/rutis/internal/RuntimeSession {
 
 public final class arcships/rutis/internal/RuntimeSession$Companion {
 	public final fun checkPlugins (Ljava/util/List;)V
-	public final fun start (Larcships/rutis/internal/peer/Channel;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;Z)Larcships/rutis/internal/RuntimeSession;
-	public static synthetic fun start$default (Larcships/rutis/internal/RuntimeSession$Companion;Larcships/rutis/internal/peer/Channel;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;ZILjava/lang/Object;)Larcships/rutis/internal/RuntimeSession;
+	public final fun start (Larcships/rutis/internal/peer/Channel;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;ZLjava/lang/Integer;Ljava/lang/Long;)Larcships/rutis/internal/RuntimeSession;
+	public static synthetic fun start$default (Larcships/rutis/internal/RuntimeSession$Companion;Larcships/rutis/internal/peer/Channel;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Ljava/lang/Long;Ljava/util/List;ZLjava/lang/Integer;Ljava/lang/Long;ILjava/lang/Object;)Larcships/rutis/internal/RuntimeSession;
 }
 
 public final class arcships/rutis/internal/RuntimeState {
@@ -609,13 +647,15 @@ public final class arcships/rutis/internal/peer/MemoryChannel {
 }
 
 public final class arcships/rutis/internal/peer/Options {
-	public fun <init> (Lkotlin/jvm/functions/Function4;Larcships/rutis/internal/peer/Endpoint;Ljava/util/Map;Ljava/util/List;ZLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)V
-	public synthetic fun <init> (Lkotlin/jvm/functions/Function4;Larcships/rutis/internal/peer/Endpoint;Ljava/util/Map;Ljava/util/List;ZLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function4;Larcships/rutis/internal/peer/Endpoint;Ljava/util/Map;Ljava/util/List;ZLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Ljava/lang/Integer;Ljava/lang/Long;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function4;Larcships/rutis/internal/peer/Endpoint;Ljava/util/Map;Ljava/util/List;ZLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Ljava/lang/Integer;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getArrive ()Lkotlin/jvm/functions/Function2;
 	public final fun getCapabilities ()Ljava/util/List;
+	public final fun getChannelLimit ()Ljava/lang/Integer;
 	public final fun getDispatch ()Lkotlin/jvm/functions/Function4;
 	public final fun getEndpoint ()Larcships/rutis/internal/peer/Endpoint;
 	public final fun getImplementation ()Ljava/util/Map;
+	public final fun getMaxTransfer ()Ljava/lang/Long;
 	public final fun getPlugins ()Z
 	public final fun getRefuse ()Lkotlin/jvm/functions/Function1;
 	public final fun getRequire ()Ljava/util/List;
@@ -773,6 +813,11 @@ public final class arcships/rutis/internal/remote/CloseCode {
 
 public abstract interface class arcships/rutis/internal/remote/Connection : arcships/rutis/internal/peer/Channel {
 	public abstract fun getFarClose ()I
+	public fun getMaxMessage ()Ljava/lang/Integer;
+}
+
+public final class arcships/rutis/internal/remote/Connection$DefaultImpls {
+	public static fun getMaxMessage (Larcships/rutis/internal/remote/Connection;)Ljava/lang/Integer;
 }
 
 public final class arcships/rutis/internal/remote/DialException : java/io/IOException {
@@ -782,8 +827,8 @@ public final class arcships/rutis/internal/remote/DialException : java/io/IOExce
 }
 
 public final class arcships/rutis/internal/remote/Dialing {
-	public fun <init> (Ljava/lang/String;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Larcships/rutis/internal/remote/Retry;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/Long;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Larcships/rutis/internal/remote/Retry;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/Long;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Larcships/rutis/internal/remote/Retry;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/Long;Ljava/util/List;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;Larcships/rutis/internal/peer/Endpoint;Ljava/util/List;Larcships/rutis/internal/remote/Retry;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Ljava/lang/Long;Ljava/util/List;Ljava/lang/Long;ZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun run ()Larcships/rutis/internal/remote/Ended;
 	public final fun stop ()V
 }
@@ -800,8 +845,11 @@ public abstract class arcships/rutis/internal/remote/Ended {
 }
 
 public final class arcships/rutis/internal/remote/Ended$Refused : arcships/rutis/internal/remote/Ended {
-	public fun <init> (Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getReason ()Ljava/lang/String;
+	public final fun getState ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
 }
 
 public final class arcships/rutis/internal/remote/Ended$Stopped : arcships/rutis/internal/remote/Ended {
@@ -811,7 +859,9 @@ public final class arcships/rutis/internal/remote/Ended$Stopped : arcships/rutis
 
 public final class arcships/rutis/internal/remote/Failure : java/lang/Enum {
 	public static final field AuthRejected Larcships/rutis/internal/remote/Failure;
+	public static final field Channel Larcships/rutis/internal/remote/Failure;
 	public static final field Incompatible Larcships/rutis/internal/remote/Failure;
+	public static final field Refused Larcships/rutis/internal/remote/Failure;
 	public static final field Retryable Larcships/rutis/internal/remote/Failure;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public final fun getShown ()Ljava/lang/String;
@@ -827,6 +877,7 @@ public final class arcships/rutis/internal/remote/FrameConnection : arcships/rut
 	public fun close (Ljava/lang/String;)V
 	public final fun closeWith (ILjava/lang/String;)V
 	public fun getFarClose ()I
+	public fun getMaxMessage ()Ljava/lang/Integer;
 	public fun recv ()[B
 	public fun send ([B)V
 }
