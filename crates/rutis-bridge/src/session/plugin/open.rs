@@ -31,6 +31,7 @@ use crate::session::rpc::{settle, Reference, Reply, Value};
 use crate::session::{caller_row, chunks, code, host_key, Error, HostDispatch};
 
 use super::{Session, NAME};
+use crate::LocalId;
 
 /// The name of the service: under `rutis/`, as rutis's own events are, so
 /// that `sessions` stays the host's (#986).
@@ -127,7 +128,7 @@ impl Service {
             Some(Value::Reference(object)) if object.is_object() => Far::Object(object),
             _ => return Err(bad("rutis/sessions.open needs far = { send, close }".into())),
         };
-        let max_message = channel_limit(given.next())?;
+        let max_message = channel_limit(given.next(), greeting_min(caller.ctx()))?;
         if given.next().is_some() {
             return Err(bad(
                 "rutis/sessions.open takes far = { send, close } and, optionally, { maxMessage }"
@@ -140,10 +141,26 @@ impl Service {
     }
 }
 
+/// The least a declared channel limit may be: the greeting this session
+/// sends first (before capability negotiation, so it cannot be chunked) and
+/// one `chunk` frame. The greeting is encoded exactly as the session will
+/// send it (#1411).
+fn greeting_min(ctx: &Ctx) -> usize {
+    let greeting = ctx
+        .get::<LocalId>()
+        .map(|local| {
+            super::greet::session_endpoint(&local.0, None, &[])
+                .hello_bytes()
+                .len()
+        })
+        .unwrap_or(0);
+    greeting.max(chunks::MIN_MESSAGE_LIMIT)
+}
+
 /// `rutis/sessions.open`'s optional second argument: `{ maxMessage }`.
 /// `None` or `null` leaves the channel without a declared limit, as before
 /// (#1411).
-fn channel_limit(option: Option<Value>) -> Result<Option<usize>, Error> {
+fn channel_limit(option: Option<Value>, min: usize) -> Result<Option<usize>, Error> {
     let Some(option) = option else {
         return Ok(None);
     };
@@ -166,13 +183,14 @@ fn channel_limit(option: Option<Value>) -> Result<Option<usize>, Error> {
     }
     match value {
         None | Some(Json::Null) => Ok(None),
-        Some(value) => max_message(value).map(Some),
+        Some(value) => max_message(value, min).map(Some),
     }
 }
 
-/// A declared `maxMessage`: a whole number of bytes big enough for one
-/// `chunk` frame; anything else fails the open (#1411).
-fn max_message(value: Json) -> Result<usize, Error> {
+/// A declared `maxMessage`: a whole number of bytes big enough for the
+/// session's greeting and one `chunk` frame; anything else fails the open
+/// (#1411).
+fn max_message(value: Json, min: usize) -> Result<usize, Error> {
     let Json::Number(number) = value else {
         return Err(bad(
             "rutis/sessions.open maxMessage must be a number of bytes".into(),
@@ -190,8 +208,8 @@ fn max_message(value: Json) -> Result<usize, Error> {
         });
     };
     let bytes = usize::try_from(bytes).map_err(|_| too_large())?;
-    if bytes < chunks::MIN_MESSAGE_LIMIT {
-        return Err(too_small(bytes));
+    if bytes < min {
+        return Err(too_small(bytes, min));
     }
     Ok(bytes)
 }
@@ -203,10 +221,9 @@ fn too_large() -> Error {
     ))
 }
 
-fn too_small(bytes: impl std::fmt::Display) -> Error {
+fn too_small(bytes: impl std::fmt::Display, min: usize) -> Error {
     bad(format!(
-        "rutis/sessions.open maxMessage {bytes} is too small: at least {} bytes, one chunk frame",
-        chunks::MIN_MESSAGE_LIMIT
+        "rutis/sessions.open maxMessage {bytes} is too small: at least {min} bytes, the session's greeting and one chunk frame"
     ))
 }
 
@@ -466,9 +483,13 @@ mod tests {
 
     #[test]
     fn a_declared_channel_limit_is_a_whole_number_of_bytes_a_chunk_frame_fits() {
-        let limit = |value: Json| channel_limit(Some(Value::Data(value)));
-        assert_eq!(channel_limit(None).unwrap(), None);
-        assert_eq!(channel_limit(Some(Value::Data(Json::Null))).unwrap(), None);
+        let min = chunks::MIN_MESSAGE_LIMIT;
+        let limit = |value: Json| channel_limit(Some(Value::Data(value)), min);
+        assert_eq!(channel_limit(None, min).unwrap(), None);
+        assert_eq!(
+            channel_limit(Some(Value::Data(Json::Null)), min).unwrap(),
+            None
+        );
         assert_eq!(limit(json!({})).unwrap(), None);
         assert_eq!(limit(json!({ "maxMessage": null })).unwrap(), None);
         assert_eq!(
@@ -483,19 +504,19 @@ mod tests {
         );
 
         let refused = |value: Json| {
-            channel_limit(Some(Value::Data(value)))
+            channel_limit(Some(Value::Data(value)), min)
                 .unwrap_err()
                 .to_string()
         };
-        let error = channel_limit(Some(Value::Data(json!({ "maxMessage": 0 })))).unwrap_err();
+        let error = channel_limit(Some(Value::Data(json!({ "maxMessage": 0 }))), min).unwrap_err();
         assert_eq!(error.code(), Some(code::BAD_ARGUMENT));
         assert_eq!(
             refused(json!({ "maxMessage": 0 })),
-            "rutis/sessions.open maxMessage 0 is too small: at least 260 bytes, one chunk frame"
+            "rutis/sessions.open maxMessage 0 is too small: at least 260 bytes, the session's greeting and one chunk frame"
         );
         assert_eq!(
             refused(json!({ "maxMessage": 259 })),
-            "rutis/sessions.open maxMessage 259 is too small: at least 260 bytes, one chunk frame"
+            "rutis/sessions.open maxMessage 259 is too small: at least 260 bytes, the session's greeting and one chunk frame"
         );
         assert_eq!(
             refused(json!({ "maxMessage": -1 })),
@@ -524,7 +545,7 @@ mod tests {
         let too_large: Json =
             serde_json::from_str("{\"maxMessage\":18446744073709551616}").unwrap();
         assert_eq!(
-            channel_limit(Some(Value::Data(too_large)))
+            channel_limit(Some(Value::Data(too_large)), min)
                 .unwrap_err()
                 .to_string(),
             format!(
@@ -776,6 +797,11 @@ mod tests {
         } = ours;
         let sender = Arc::new(Mutex::new(sender));
         let closed: Arc<Mutex<Option<Json>>> = Arc::default();
+        let local = relay.get::<LocalId>().unwrap();
+        let min = super::super::greet::session_endpoint(&local.0, None, &[])
+            .hello_bytes()
+            .len()
+            .max(chunks::MIN_MESSAGE_LIMIT);
         let far = {
             let closed = closed.clone();
             Value::Record(BTreeMap::from([
@@ -785,6 +811,12 @@ mod tests {
                         let Some(Value::Bytes(message)) = args.list()?.into_iter().next() else {
                             return Err(bad("bytes".into()));
                         };
+                        if message.len() > min {
+                            return Err(Error::Transport(format!(
+                                "far.send took {} bytes, over the declared {min}",
+                                message.len()
+                            )));
+                        }
                         sender
                             .lock()
                             .unwrap()
@@ -803,7 +835,7 @@ mod tests {
                 ),
             ]))
         };
-        let args = Value::List(vec![far]);
+        let args = Value::List(vec![far, Value::Data(json!({ "maxMessage": min }))]);
         let service = relay.get_at(&host_key(SERVICE)).unwrap();
 
         let refused = service.invoke("open", args.clone()).err().unwrap();
@@ -1130,6 +1162,77 @@ mod tests {
         assert_eq!(
             errors.1.to_string(),
             "rutis/sessions.open takes far = { send, close } and, optionally, { maxMessage }"
+        );
+        within("the row unloading", row.dispose()).await.unwrap();
+    }
+
+    /// The minimum is the greeting this side will actually send, not just
+    /// one chunk frame (#1411).
+    #[test]
+    fn the_minimum_fits_the_sessions_greeting() {
+        let endpoint =
+            super::super::greet::session_endpoint(&PeerId::new("relay").unwrap(), None, &[]);
+        let min = endpoint.hello_bytes().len().max(chunks::MIN_MESSAGE_LIMIT);
+        assert!(
+            min > chunks::MIN_MESSAGE_LIMIT,
+            "the default capabilities make the greeting larger than one chunk frame"
+        );
+        let refused =
+            channel_limit(Some(Value::Data(json!({ "maxMessage": min - 1 }))), min).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "rutis/sessions.open maxMessage {} is too small: at least {min} bytes, the session's greeting and one chunk frame",
+                min - 1
+            )
+        );
+        assert_eq!(
+            channel_limit(Some(Value::Data(json!({ "maxMessage": min }))), min).unwrap(),
+            Some(min)
+        );
+    }
+
+    /// A real `open` near the minimum: one below the greeting is refused
+    /// before mounting; exactly the greeting mounts (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn open_refuses_a_limit_smaller_than_its_greeting() {
+        let relay = kernel("relay");
+        within("rutis/sessions", async {
+            (&relay.plugin(super::super::Session::service()))
+                .await
+                .unwrap()
+        })
+        .await;
+        let (row, row_ctx) = plugin(&relay, "connection", false);
+        let caller = CallerRow::new("connection", "connection", row_ctx);
+        let service = relay.get_at(&host_key(SERVICE)).unwrap();
+        let local = relay.get::<LocalId>().unwrap();
+        let min = super::super::greet::session_endpoint(&local.0, None, &[])
+            .hello_bytes()
+            .len()
+            .max(chunks::MIN_MESSAGE_LIMIT);
+        let far = || {
+            Value::Record(BTreeMap::from([
+                ("send".to_owned(), Value::Reference(callback())),
+                ("close".to_owned(), Value::Reference(callback())),
+            ]))
+        };
+
+        let refused = with_caller_row(Some(caller), || {
+            service
+                .invoke(
+                    "open",
+                    Value::List(vec![far(), Value::Data(json!({ "maxMessage": min - 1 }))]),
+                )
+                .unwrap_err()
+        });
+        assert_eq!(refused.code(), Some(code::BAD_ARGUMENT));
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "rutis/sessions.open maxMessage {} is too small: at least {min} bytes, the session's greeting and one chunk frame",
+                min - 1
+            )
         );
         within("the row unloading", row.dispose()).await.unwrap();
     }

@@ -26,7 +26,7 @@ open(far: Far, options?: Options): Near
 
 **D2 只把声明接到现有的 `Sender::max_message()`。** `open` 把 `maxMessage` 记在 `FarSender` 上；`Session` 开场时照旧调用 `Sender::max_message()`，后续分片、重组、能力协商全部沿用协议 5，不改线格式、不加能力、不改 `chunk` 帧。
 
-**D3 非法声明快速失败，不静默截断。** `maxMessage` 必须是整数，且不小于一个 `chunk` 帧能装下一片的最小空间 260 字节（`FRAME_ROOM` 256 加一个 base64 四元组）；零、负数、小数、非数字、超出宿主 `usize` 的值都让这次 `open` 以 `bad-argument` 失败，文字说明是哪个值、允许的范围。`{}`、`null` 与不写相同。
+**D3 非法声明快速失败，不静默截断。** `maxMessage` 必须能装下会话自己的握手帧（在默认能力列表、单字符 endpoint 下是 303 字节；实际下限随 endpoint id 与实现版本变化），且不小于一个 `chunk` 帧能装下一片的最小空间 260 字节（`FRAME_ROOM` 256 加一个 base64 四元组）；实际下限取两者较大值。零、负数、小数、非数字、超出宿主 `usize` 的值都让这次 `open` 以 `bad-argument` 失败，文字说明是哪个值、允许的范围。`{}`、`null` 与不写相同。
 
 **D4 `maxMessage` 只是通道的单帧上限，`max_transfer` 仍是一次会话的总预算。** 前者由连接插件声明，后者由宿主用 `SessionOptions::max_transfer` 或 `RUTIS_MAX_TRANSFER` 设置（默认 256 MiB）。声明 `maxMessage` 不会提高、也不会降低 `max_transfer`。
 
@@ -52,7 +52,7 @@ open(far: Far, options?: Options): Near
 | `maxMessage` 不是数字 | `bad-argument` | `rutis/sessions.open maxMessage must be a number of bytes` |
 | 负整数 | `bad-argument` | `rutis/sessions.open maxMessage -1 must be a positive number of bytes` |
 | 小数 | `bad-argument` | `rutis/sessions.open maxMessage must be a whole number of bytes` |
-| 0 到 259 | `bad-argument` | `rutis/sessions.open maxMessage 0 is too small: at least 260 bytes, one chunk frame` |
+| 低于下限（默认能力、单字符 id 时 0–302） | `bad-argument` | `rutis/sessions.open maxMessage 0 is too small: at least 303 bytes, the session's greeting and one chunk frame` |
 | 超出宿主 `usize`（64 位示例） | `bad-argument` | `rutis/sessions.open maxMessage is too large for this host: at most 18446744073709551615 bytes` |
 | 选项里有别的字段 | `bad-argument` | `rutis/sessions.open options have no field "max_transfer": only maxMessage` |
 | 第二个参数不是记录 | `bad-argument` | `rutis/sessions.open options are a record: { maxMessage }` |
@@ -80,7 +80,7 @@ const near = ctx.use('rutis/sessions').open({
 }, { maxMessage: 16 * 1024 * 1024 })
 ```
 
-两端都是 0.24 时，一个 17 MiB 的值会被会话切成三个 `chunk` 帧（8 MiB、8 MiB、1 MiB），base64 后每帧约 10.67 MiB，`send` 每次只看到不超过 16 MiB 的消息；对面的业务代码仍只写一次调用。Python 把选项作为第二个字典：`sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`。Go 的服务接口带第二个参数：
+两端都是 0.24 时，一个 17 MiB 的值会被会话切成三个 `chunk` 帧（8 MiB、8 MiB、1 MiB），base64 后每帧约 10.67 MiB，`send` 每次只看到不超过 16 MiB 的消息；对面的业务代码仍只写一次调用。把 17 MiB 返回值原样送回时，同一路径反向工作，`send` 同样每次不超过 16 MiB。Python 把选项作为第二个字典：`sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`。Go 的服务接口带第二个参数：
 
 ```go
 type Options struct {
@@ -118,7 +118,7 @@ type Sessions struct {
 
 ## 6. 实施
 
-- Rust：`crates/rutis-bridge/src/session/plugin/open.rs` 解析第二个参数、校验并传给 `FarSender`；`crates/rutis-bridge/src/session/chunks.rs` 增加 `MIN_MESSAGE_LIMIT`（260）。
+- Rust：`crates/rutis-bridge/src/session/plugin/open.rs` 解析第二个参数，用实际本地握手帧的大小（`greeting_min`，复用 `Greet` 的 endpoint 编码）与 `chunks::MIN_MESSAGE_LIMIT`（260）的较大值校验，再传给 `FarSender`；`Connection::open_with` 在发送前再核对握手帧，`write_bytes_locked` 不把超过声明上限且无法分块的协议帧交给插件。
 - 文档：`docs/guide/plugin-api.md`/`.en.md` 的 `sessions.open` 一节；`docs/protocol-session.md`/`.en.md` 的 `SESS-70`。
-- 测试：`open.rs` 的单测覆盖合法与非法值、`FarSender::max_message`、17 MiB 分块与下一次调用、未协商 `chunked`、`max_transfer` 超限；`crates/rutis-loader/tests/rows/sessions_open.rs` 用真实 Node、Python 连接插件，以及真实 TCP + Go 连接插件（四字节长度前缀、16 MiB 单帧）各走一遍 17 MiB 和逐帧上限。
+- 测试：`open.rs` 的单测覆盖合法与非法值、握手帧下限、`FarSender::max_message`、17 MiB 分块与下一次调用、未协商 `chunked`、`max_transfer` 超限；`crates/rutis-loader/tests/rows/sessions_open.rs` 用真实 Node、Python 连接插件，以及真实 TCP + Go 连接插件（四字节长度前缀、16 MiB 单帧）各走一遍 17 MiB 参数、17 MiB 返回值原样回传和逐帧上限。
 - 后续（rutis-network，不在本仓库）：TCP bridge 在 `sessions.open` 声明 `maxMessage: 16 << 20`，并加一条真实 TCP 的 17 MiB 调用验收。本仓库的 Go TCP 夹具已经走通同一条路径。

@@ -26,7 +26,7 @@ open(far: Far, options?: Options): Near
 
 **D2 The declaration is wired only into the existing `Sender::max_message()`.** `open` keeps `maxMessage` on `FarSender`; when the session opens, it still calls `Sender::max_message()`. Slicing, reassembly and capability negotiation stay as protocol 5 defines them: no wire change, no new capability, no change to `chunk` frames.
 
-**D3 An invalid declaration fails fast; nothing is silently truncated.** `maxMessage` must be a whole number of bytes, at least 260, the least room in which one `chunk` frame fits one slice (`FRAME_ROOM` 256 plus one base64 quartet). Zero, a negative number, a fraction, a non-number, and a value beyond the host's `usize` all fail that `open` with `bad-argument`, naming the value and the accepted range. `{}` and `null` mean the same as leaving it out.
+**D3 An invalid declaration fails fast; nothing is silently truncated.** `maxMessage` must fit the session's own greeting (303 bytes with the default capabilities and a one-character endpoint; the actual minimum varies with the endpoint id and implementation version), and must be at least 260, the least room in which one `chunk` frame fits one slice (`FRAME_ROOM` 256 plus one base64 quartet); the actual minimum is the larger of the two. Zero, a negative number, a fraction, a non-number, and a value beyond the host's `usize` all fail that `open` with `bad-argument`, naming the value and the accepted range. `{}` and `null` mean the same as leaving it out.
 
 **D4 `maxMessage` is only the channel's per-message limit; `max_transfer` remains the session's total budget.** The first is declared by the connection plugin; the second is set by the host with `SessionOptions::max_transfer` or `RUTIS_MAX_TRANSFER` (256 MiB by default). Declaring `maxMessage` neither raises nor lowers `max_transfer`.
 
@@ -52,7 +52,7 @@ open(far: Far, options?: Options): Near
 | `maxMessage` is not a number | `bad-argument` | `rutis/sessions.open maxMessage must be a number of bytes` |
 | A negative integer | `bad-argument` | `rutis/sessions.open maxMessage -1 must be a positive number of bytes` |
 | A fraction | `bad-argument` | `rutis/sessions.open maxMessage must be a whole number of bytes` |
-| 0 to 259 | `bad-argument` | `rutis/sessions.open maxMessage 0 is too small: at least 260 bytes, one chunk frame` |
+| Below the minimum (0–302 with the default capabilities and a one-character id) | `bad-argument` | `rutis/sessions.open maxMessage 0 is too small: at least 303 bytes, the session's greeting and one chunk frame` |
 | Beyond the host's `usize` (64-bit shown) | `bad-argument` | `rutis/sessions.open maxMessage is too large for this host: at most 18446744073709551615 bytes` |
 | Another field in the options | `bad-argument` | `rutis/sessions.open options have no field "max_transfer": only maxMessage` |
 | The second argument is not a record | `bad-argument` | `rutis/sessions.open options are a record: { maxMessage }` |
@@ -80,7 +80,7 @@ const near = ctx.use('rutis/sessions').open({
 }, { maxMessage: 16 * 1024 * 1024 })
 ```
 
-With 0.24 on both ends, a 17 MiB value is cut into three `chunk` frames (8 MiB, 8 MiB, 1 MiB), about 10.67 MiB each in base64; `send` never sees a message over 16 MiB, and the business code at the far end still writes one call. Python passes the options as a second dictionary: `sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`. Go's service interface gains the second argument:
+With 0.24 on both ends, a 17 MiB value is cut into three `chunk` frames (8 MiB, 8 MiB, 1 MiB), about 10.67 MiB each in base64; `send` never sees a message over 16 MiB, and the business code at the far end still writes one call. Returning the same 17 MiB value works the same path in reverse, and `send` again never sees more than 16 MiB. Python passes the options as a second dictionary: `sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`. Go's service interface gains the second argument:
 
 ```go
 type Options struct {
@@ -118,7 +118,7 @@ The wire format and the `chunked` capability are unchanged. There is no new fiel
 
 ## 6. Implementation
 
-- Rust: `crates/rutis-bridge/src/session/plugin/open.rs` parses the second argument, validates it and gives it to `FarSender`; `crates/rutis-bridge/src/session/chunks.rs` adds `MIN_MESSAGE_LIMIT` (260).
+- Rust: `crates/rutis-bridge/src/session/plugin/open.rs` parses the second argument, checks it against the larger of the actual local greeting (`greeting_min`, reusing `Greet`'s endpoint encoding) and `chunks::MIN_MESSAGE_LIMIT` (260), and gives it to `FarSender`; `Connection::open_with` checks the greeting once more before sending it, and `write_bytes_locked` never hands a frame over the declared limit and not chunked to the plugin.
 - Docs: the `sessions.open` section of `docs/guide/plugin-api.md`/`.en.md`; `SESS-70` in `docs/protocol-session.md`/`.en.md`.
-- Tests: unit tests in `open.rs` cover valid and invalid values, `FarSender::max_message`, a 17 MiB value in chunks and the next call, no negotiated `chunked`, and exceeding `max_transfer`; `crates/rutis-loader/tests/rows/sessions_open.rs` runs real Node and Python connection plugins, and a real TCP + Go connection plugin (four-byte length prefix, 16 MiB per frame), through 17 MiB and the per-frame limit.
+- Tests: unit tests in `open.rs` cover valid and invalid values, the greeting minimum, `FarSender::max_message`, a 17 MiB value in chunks and the next call, no negotiated `chunked`, and exceeding `max_transfer`; `crates/rutis-loader/tests/rows/sessions_open.rs` runs real Node and Python connection plugins, and a real TCP + Go connection plugin (four-byte length prefix, 16 MiB per frame), through a 17 MiB argument, the same 17 MiB returned whole, and the per-frame limit.
 - Follow-up (rutis-network, outside this repository): the TCP bridge declares `maxMessage: 16 << 20` in `sessions.open` and adds a real-TCP 17 MiB call. The Go TCP fixture in this repository already runs the same path.

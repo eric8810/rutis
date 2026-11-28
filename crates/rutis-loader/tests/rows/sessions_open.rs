@@ -48,8 +48,8 @@ fn kernel(name: &str) -> Ctx {
 
 // ── the far end: the kernel `office` ────────────────────────────
 
-/// Answers `get` with `office`; `take` says how many times it ran, so a
-/// duplicated chunked call would show.
+/// Answers `get` with `office`; `echo` returns the bytes whole and how many
+/// times it ran, so a duplicated chunked call would show.
 struct Answer {
     takes: AtomicUsize,
 }
@@ -66,26 +66,28 @@ impl HostDispatch for Answer {
     fn invoke(&self, method: &str, args: RpcValue) -> Reply {
         match method {
             "get" => Ok(json!("office").into()),
-            "take" => match args.list()?.into_iter().next() {
+            "echo" => match args.list()?.into_iter().next() {
                 Some(RpcValue::Bytes(bytes)) => {
-                    let sum: u64 = bytes.iter().map(|byte| u64::from(*byte)).sum();
                     let takes = self.takes.fetch_add(1, Ordering::SeqCst) + 1;
-                    Ok(json!([bytes.len(), sum, takes]).into())
+                    Ok(RpcValue::List(vec![
+                        RpcValue::Bytes(bytes),
+                        RpcValue::Data(json!(takes)),
+                    ]))
                 }
                 _ => Err(rutis_bridge::session::Error::value(
-                    "contacts.take takes the message's bytes",
+                    "contacts.echo takes the message's bytes",
                 )),
             },
             _ => Err(rutis_bridge::session::Error::no_method(
                 "contacts",
                 method,
-                vec!["get", "take"],
+                vec!["get", "echo"],
             )),
         }
     }
 
     fn methods(&self) -> Option<Value> {
-        Some(json!({ "get": "async", "take": "async" }))
+        Some(json!({ "get": "async", "echo": "async" }))
     }
 }
 
@@ -342,42 +344,57 @@ fn wired() -> (Ctx, Ctx, Arc<Wire>) {
 // ── a real TCP channel for the Go relay ────────────────────────
 
 /// A `Channel` over a TCP stream, framed with a four-byte big-endian
-/// length, as the network plugin's TCP bridge is. `recv` records every
-/// message's length and frame `op`, so the test can see what came out of
-/// the Go relay's `far.send`.
+/// length, as the network plugin's TCP bridge is. Both directions record
+/// every message's length and frame `op`, so the test can see what the Go
+/// relay's `far.send` took and what the office sent back.
 #[cfg(feature = "go")]
 type Frames = Arc<Mutex<Vec<(usize, Option<String>)>>>;
+
+#[cfg(feature = "go")]
+fn frame(message: &[u8]) -> (usize, Option<String>) {
+    let op = serde_json::from_slice::<Value>(message)
+        .ok()
+        .and_then(|frame| frame.get("op").and_then(Value::as_str).map(str::to_owned));
+    (message.len(), op)
+}
 
 #[cfg(feature = "go")]
 fn tcp_channel(stream: TcpStream) -> (Channel, Frames) {
     let sender = stream.try_clone().unwrap();
     let receiver = stream.try_clone().unwrap();
     let closer = stream;
-    let got = Arc::new(Mutex::new(Vec::new()));
+    let frames = Frames::default();
     (
         Channel {
-            sender: Box::new(TcpSender(sender)),
+            sender: Box::new(TcpSender {
+                stream: sender,
+                frames: frames.clone(),
+            }),
             receiver: Box::new(TcpReceiver {
                 stream: receiver,
-                got: got.clone(),
+                frames: frames.clone(),
             }),
             closer: Arc::new(TcpCloser(closer)),
         },
-        got,
+        frames,
     )
 }
 
 #[cfg(feature = "go")]
-struct TcpSender(TcpStream);
+struct TcpSender {
+    stream: TcpStream,
+    frames: Frames,
+}
 
 #[cfg(feature = "go")]
 impl Sender for TcpSender {
     fn send(&mut self, message: &[u8]) -> Result<(), ChannelError> {
-        let mut frame = Vec::with_capacity(4 + message.len());
-        frame.extend_from_slice(&(message.len() as u32).to_be_bytes());
-        frame.extend_from_slice(message);
-        self.0
-            .write_all(&frame)
+        self.frames.lock().unwrap().push(frame(message));
+        let mut framed = Vec::with_capacity(4 + message.len());
+        framed.extend_from_slice(&(message.len() as u32).to_be_bytes());
+        framed.extend_from_slice(message);
+        self.stream
+            .write_all(&framed)
             .map_err(|error| ChannelError::Closed {
                 reason: error.to_string(),
             })
@@ -391,7 +408,7 @@ impl Sender for TcpSender {
 #[cfg(feature = "go")]
 struct TcpReceiver {
     stream: TcpStream,
-    got: Frames,
+    frames: Frames,
 }
 
 #[cfg(feature = "go")]
@@ -419,10 +436,7 @@ impl Receiver for TcpReceiver {
             .map_err(|error| ChannelError::Closed {
                 reason: error.to_string(),
             })?;
-        let op = serde_json::from_slice::<Value>(&message)
-            .ok()
-            .and_then(|frame| frame.get("op").and_then(Value::as_str).map(str::to_owned));
-        self.got.lock().unwrap().push((size, op));
+        self.frames.lock().unwrap().push(frame(&message));
         Ok(Some(message))
     }
 }
@@ -472,25 +486,37 @@ async fn contacts_run_there(root: &Ctx, loader: &Loader) {
     assert_eq!(answer, "office");
 }
 
-/// A 17 MiB value through the relay's session: the far end gets it whole
-/// once and the next call still succeeds (#1411).
+/// A 17 MiB value through the relay's session: the far end echoes it whole
+/// and once, and the next call still succeeds (#1411).
 async fn a_relay_carries_17_mib(root: &Ctx) {
     let contacts = root.get_at(&host_key("contacts")).unwrap();
-    let big = vec![0x5a; 17 << 20];
-    let expected: u64 = big.iter().map(|byte| u64::from(*byte)).sum();
+    // Non-uniform: a reordered, duplicated or shifted slice would not
+    // compare equal.
+    let big: Vec<u8> = (0..(17 << 20)).map(|index| (index % 251) as u8).collect();
     let reply = contacts
-        .invoke("take", RpcValue::List(vec![RpcValue::Bytes(big.clone())]))
+        .invoke("echo", RpcValue::List(vec![RpcValue::Bytes(big.clone())]))
         .unwrap();
-    // Twice HANG_GUARD: the value is 17 MiB and this runs beside the other
-    // runtime tests (#238).
-    let reply = Guard(HANG_GUARD * 2)
+    // Three HANG_GUARDs: 17 MiB each way, beside the other runtime tests
+    // (#238).
+    let reply = Guard(HANG_GUARD * 3)
         .within("the 17 MiB call", settle(reply))
         .await
         .unwrap();
-    let (length, sum, takes): (usize, u64, usize) =
-        rutis_bridge::session::decode_value(reply).unwrap();
-    assert_eq!(length, big.len());
-    assert_eq!(sum, expected, "the far end got the bytes whole, once");
+    let RpcValue::List(mut values) = reply else {
+        panic!("echo returns the bytes and the count")
+    };
+    let takes = match values.pop() {
+        Some(RpcValue::Data(value)) => value.as_u64().unwrap(),
+        other => panic!("the count: {other:?}"),
+    };
+    let echoed = match values.pop() {
+        Some(RpcValue::Bytes(bytes)) => bytes,
+        other => panic!("the bytes: {other:?}"),
+    };
+    assert_eq!(
+        echoed, big,
+        "the far end got the bytes whole and sent them back"
+    );
     assert_eq!(takes, 1, "one call ran once");
 
     let answer: String = within("the next call", call_service(root, "contacts", "get", ()))
@@ -650,12 +676,12 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
         )
         .await
         .unwrap();
-    let (channel, got) = tcp_channel(stream);
+    let (channel, frames) = tcp_channel(stream);
     let at_office = office.plugin(Session::new(channel));
 
     contacts_run_there(&root, &loader).await;
     a_relay_carries_17_mib(&root).await;
-    a_relay_frames_fit(&got.lock().unwrap());
+    a_relay_frames_fit(&frames.lock().unwrap());
 
     // Close the TCP session first: the host's shutdown otherwise waits on
     // the Go runtime row whose plugin still holds this socket.

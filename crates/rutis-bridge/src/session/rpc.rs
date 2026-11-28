@@ -17,7 +17,7 @@ use std::sync::{Condvar as SeamCondvar, Mutex as SeamMutex};
 use std::task::{Context, Poll, Waker};
 use std::thread::ThreadId;
 
-use crate::channel::{Channel, ChannelError, Closer, Sender};
+use crate::channel::{Channel, ChannelError, Close, Closer, Sender};
 use rutis::host::BoxFuture;
 use serde_json::Value as Json;
 use tokio::runtime::{Handle, RuntimeFlavor};
@@ -1312,6 +1312,20 @@ impl Endpoint {
         }
     }
 
+    /// The greeting this endpoint sends, encoded: the first frame of its
+    /// sessions. `sessions.open` checks a channel limit against it before
+    /// mounting, and `Connection::open_with` refuses a channel whose limit
+    /// it exceeds (#1411).
+    pub(crate) fn hello_bytes(&self) -> Vec<u8> {
+        let hello = Frame::Hello {
+            version: crate::session::ENDPOINT_PROTOCOL,
+            endpoint: Some(self.local.to_string()),
+            implementation: Some(self.implementation.clone()),
+            capabilities: Some(self.capabilities.clone()),
+        };
+        serde_json::to_vec(&hello).expect("a greeting is JSON")
+    }
+
     pub fn expect(mut self, peer: PeerId) -> Self {
         self.expected = Some(peer);
         self
@@ -1829,12 +1843,16 @@ impl Connection {
         } = channel;
         let max_message = sender.max_message();
         let local_prefix = format!("{}:", endpoint.local);
-        let hello = Frame::Hello {
-            version: crate::session::ENDPOINT_PROTOCOL,
-            endpoint: Some(endpoint.local.to_string()),
-            implementation: Some(endpoint.implementation.clone()),
-            capabilities: Some(endpoint.capabilities.clone()),
-        };
+        let hello = endpoint.hello_bytes();
+        if let Some(limit) = max_message {
+            if hello.len() > limit {
+                closer.close(Close::Done);
+                return Err(transport(format!(
+                    "the greeting would be {} bytes, over the channel's limit of {limit} bytes",
+                    hello.len()
+                )));
+            }
+        }
         let peer = Self(Arc::new(SessionState {
             tag: next_tag(),
             endpoint,
@@ -1877,9 +1895,7 @@ impl Connection {
         // Written here, before the writer thread takes the channel, so the
         // greeting is on it before anything else, as it is before the reader
         // starts.
-        if let Ok(bytes) = serde_json::to_vec(&hello) {
-            let _ = sender.send(&bytes);
-        }
+        let _ = sender.send(&hello);
         let outbound = Arc::clone(&peer.0.outbound);
         std::thread::Builder::new()
             .name("rutis-writer".into())
@@ -2267,24 +2283,32 @@ impl Connection {
         if let Some(error) = &self.0.calls.lock().unwrap().closed {
             return Err(error.clone());
         }
-        let outgoing = self.outgoing(bytes);
+        let outgoing = self.outgoing(bytes)?;
         self.0.outbound.push(queued, outgoing)
     }
     /// What to queue for `bytes`: the frame itself, or its chunks when it is
     /// over the channel's limit and both ends declared `chunked` (#1361).
-    fn outgoing(&self, bytes: Vec<u8>) -> Outgoing {
+    /// A frame that is over the limit and cannot be chunked is not handed to
+    /// the channel: it ends the session instead.
+    fn outgoing(&self, bytes: Vec<u8>) -> Result<Outgoing, Error> {
         let Some(limit) = self.0.max_message else {
-            return Outgoing::Frame(bytes);
+            return Ok(Outgoing::Frame(bytes));
         };
-        if bytes.len() <= limit || !self.chunks() {
-            return Outgoing::Frame(bytes);
+        if bytes.len() <= limit {
+            return Ok(Outgoing::Frame(bytes));
+        }
+        if !self.chunks() {
+            return Err(transport(format!(
+                "the frame would be {} bytes, over the channel's limit of {limit} bytes",
+                bytes.len()
+            )));
         }
         let n = self.0.transfers.fetch_add(1, Ordering::Relaxed) + 1;
-        Outgoing::Chunked {
+        Ok(Outgoing::Chunked {
             bytes,
             transfer: format!("{}{n}", self.0.local_prefix),
             limit,
-        }
+        })
     }
     /// Whether this side and the far end declared `chunked`, and the
     /// channel's limit leaves room for a chunk frame (#1361).
