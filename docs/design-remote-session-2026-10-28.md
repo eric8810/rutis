@@ -129,6 +129,8 @@ interface Near { receive(message: Uint8Array): Promise<void>; end(why: Close): v
 sessions.open(far: Far): Near
 ```
 
+- 0.24 起 `open` 还可带第二个可选参数 `{ maxMessage }`，声明这条通道的单帧上限；见[设计稿](design-sessions-open-message-limit-2026-11-28.md)。
+
 - `far`、`near` 里的函数按引用跨语言（0.18 #687）。
 - `open` 建的 session 挂在调用它的插件下面：这个插件卸载，它的 session 全部卸载。
 

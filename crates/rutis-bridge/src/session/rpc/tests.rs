@@ -4050,6 +4050,28 @@ fn limited_pair(limit: usize) -> (Channel, Far) {
     (local, far)
 }
 
+/// The greeting is the first frame and cannot be chunked: a channel whose
+/// declared limit cannot hold it fails before sending anything (#1411).
+#[test]
+fn a_greeting_over_the_channel_limit_fails_the_session() {
+    let (local, _far) = limited_pair(100);
+    let error = Connection::open(local, Arc::new(NoExports), rust())
+        .err()
+        .unwrap();
+    assert_eq!(
+        error.code(),
+        Some(crate::session::code::PEER_GONE),
+        "{error}"
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the greeting would be {} bytes, over the channel's limit of 100 bytes",
+            rust().hello_bytes().len()
+        )
+    );
+}
+
 /// guarantee: bridge/bad-values
 ///
 /// A call or a result whose message would be over the channel's limit
