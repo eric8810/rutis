@@ -179,9 +179,9 @@ Kotlin 的构造器在 `maxTransfer` 不是正整数时抛 `IllegalArgumentExcep
   - `rutis: channel maxMessage 100 is too small: at least <min> bytes, the session's greeting and one chunk frame`
   `<min>` 是本端实际下限，随 endpoint id、能力和实现版本变化；默认能力、单字符 id 时约为 303，移动端按自己的 greeting 计算。
 - `send` 只在 SDK 的写线程/写任务上调用，同一时刻一个；它挂起直到通道收下这条消息，从而把背压传回会话。实现必须保持顺序，不能静默丢弃或合并消息。
-- `receive` 只在 SDK 的读线程/读任务上调用，同一时刻一个；它挂起直到下一条消息、正常结束（`nil`）或错误。SDK 在自己的接收队列满时不再调用 `receive`，因此应用不需要另建无界缓冲。
+- `receive` 只在 SDK 的读线程/读任务上调用，同一时刻一个；它挂起直到下一条消息、正常结束（`nil`）或错误。SDK 内部的接收队列与 `sessions.open` 一样有界（64 条），满了就不再调用 `receive`，因此应用不需要另建无界缓冲。`send` 的适配器同一时刻只有一条在途消息。
 - `close` 幂等，可从任意线程/任务调用；它必须唤醒挂起的 `receive`。`close` 之后 `send` / `receive` 以错误结束，不再交付消息。
-- 取消：Swift 的 `CancellationError`、Kotlin 的 `CancellationException` 在 `stop()` 或会话结束时表示正常停止，不当作可重试的链路错误；其他错误按 4.4 处理。
+- 取消：Swift 的 `CancellationError`、Kotlin 的 `CancellationException` 在 `stop()` 或会话结束时表示正常停止，不当作可重试的链路错误；其他错误按 4.4 处理。`RutisLink.connect()` 必须响应调用方的任务/协程取消：`stop()` 会取消正在进行的连接，迟到的通道由 SDK 关闭。
 - 线程/actor：Swift 的 `RutisChannel` 是 `Sendable`，不能要求主线程；Kotlin 的实现必须能被 SDK 的线程安全调用，`suspend` 方法可切换调度器。SDK 不要求实现是 actor 或单线程。
 - 一个通道只属于一个会话。会话结束（正常或错误）后不得复用；下一次连接由 `RutisLink.connect()` 返回新通道。
 
