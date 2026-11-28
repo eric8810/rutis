@@ -643,7 +643,11 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
 
     // The Go plugin dials at start; take its stream and mount the office
     // session on the other end.
-    let stream = tokio::task::spawn_blocking(move || listener.accept().unwrap().0)
+    let stream = Guard(HANG_GUARD * 2)
+        .within(
+            "the Go relay connecting",
+            tokio::task::spawn_blocking(move || listener.accept().unwrap().0),
+        )
         .await
         .unwrap();
     let (channel, got) = tcp_channel(stream);
