@@ -146,15 +146,14 @@ impl Service {
 /// one `chunk` frame. The greeting is encoded exactly as the session will
 /// send it (#1411).
 fn greeting_min(ctx: &Ctx) -> usize {
-    let greeting = ctx
-        .get::<LocalId>()
-        .map(|local| {
-            super::greet::session_endpoint(&local.0, None, &[])
-                .hello_bytes()
-                .len()
-        })
-        .unwrap_or(0);
-    greeting.max(chunks::MIN_MESSAGE_LIMIT)
+    let Some(local) = ctx.get::<LocalId>() else {
+        return chunks::MIN_MESSAGE_LIMIT;
+    };
+    let greeting = super::greet::session_endpoint(&local.0, None, &[])
+        .hello_bytes()
+        .len();
+    let transfer = format!("{}:1", local.0);
+    greeting.max(chunks::min_message_limit(&transfer))
 }
 
 /// `rutis/sessions.open`'s optional second argument: `{ maxMessage }`.
@@ -797,11 +796,7 @@ mod tests {
         } = ours;
         let sender = Arc::new(Mutex::new(sender));
         let closed: Arc<Mutex<Option<Json>>> = Arc::default();
-        let local = relay.get::<LocalId>().unwrap();
-        let min = super::super::greet::session_endpoint(&local.0, None, &[])
-            .hello_bytes()
-            .len()
-            .max(chunks::MIN_MESSAGE_LIMIT);
+        let min = super::greeting_min(&relay);
         let far = {
             let closed = closed.clone();
             Value::Record(BTreeMap::from([
@@ -1170,9 +1165,14 @@ mod tests {
     /// one chunk frame (#1411).
     #[test]
     fn the_minimum_fits_the_sessions_greeting() {
-        let endpoint =
-            super::super::greet::session_endpoint(&PeerId::new("relay").unwrap(), None, &[]);
-        let min = endpoint.hello_bytes().len().max(chunks::MIN_MESSAGE_LIMIT);
+        let local = PeerId::new("relay").unwrap();
+        let endpoint = super::super::greet::session_endpoint(&local, None, &[]);
+        let transfer = format!("{local}:1");
+        let min = endpoint
+            .hello_bytes()
+            .len()
+            .max(chunks::MIN_MESSAGE_LIMIT)
+            .max(chunks::min_message_limit(&transfer));
         assert!(
             min > chunks::MIN_MESSAGE_LIMIT,
             "the default capabilities make the greeting larger than one chunk frame"
@@ -1206,11 +1206,7 @@ mod tests {
         let (row, row_ctx) = plugin(&relay, "connection", false);
         let caller = CallerRow::new("connection", "connection", row_ctx);
         let service = relay.get_at(&host_key(SERVICE)).unwrap();
-        let local = relay.get::<LocalId>().unwrap();
-        let min = super::super::greet::session_endpoint(&local.0, None, &[])
-            .hello_bytes()
-            .len()
-            .max(chunks::MIN_MESSAGE_LIMIT);
+        let min = super::greeting_min(&relay);
         let far = || {
             Value::Record(BTreeMap::from([
                 ("send".to_owned(), Value::Reference(callback())),

@@ -26,7 +26,7 @@ open(far: Far, options?: Options): Near
 
 **D2 The declaration is wired only into the existing `Sender::max_message()`.** `open` keeps `maxMessage` on `FarSender`; when the session opens, it still calls `Sender::max_message()`. Slicing, reassembly and capability negotiation stay as protocol 5 defines them: no wire change, no new capability, no change to `chunk` frames.
 
-**D3 An invalid declaration fails fast; nothing is silently truncated.** `maxMessage` must fit the session's own greeting (303 bytes with the default capabilities and a one-character endpoint; the actual minimum varies with the endpoint id and implementation version), and must be at least 260, the least room in which one `chunk` frame fits one slice (`FRAME_ROOM` 256 plus one base64 quartet); the actual minimum is the larger of the two. Zero, a negative number, a fraction, a non-number, and a value beyond the host's `usize` all fail that `open` with `bad-argument`, naming the value and the accepted range. `{}` and `null` mean the same as leaving it out.
+**D3 An invalid declaration fails fast; nothing is silently truncated.** `maxMessage` must fit the session's own greeting and at least one `chunk` frame (the latter measured from the actual serialized metadata of its `transfer`, not a fixed margin). The larger of the two is the minimum; with the default capabilities and a one-character endpoint it is 303 bytes. Zero, a negative number, a fraction, a non-number, and a value beyond the host's `usize` all fail that `open` with `bad-argument`, naming the value and the accepted range. `{}` and `null` mean the same as leaving it out.
 
 **D4 `maxMessage` is only the channel's per-message limit; `max_transfer` remains the session's total budget.** The first is declared by the connection plugin; the second is set by the host with `SessionOptions::max_transfer` or `RUTIS_MAX_TRANSFER` (256 MiB by default). Declaring `maxMessage` neither raises nor lowers `max_transfer`.
 
@@ -40,7 +40,7 @@ open(far: Far, options?: Options): Near
 - A record `far` (Python, Go, …) that carries its own `maxMessage` field fails `open` with a pointer to the second argument, rather than being silently ignored.
 - A third argument fails `open`.
 - A valid declaration is kept as `Some(bytes)`; `FarSender::max_message()` returns it. It does not change after the session opens.
-- When both sides declared `chunked`, a frame over `maxMessage` is cut by `Chunk::frames` into slices of at most `min(8 MiB, (maxMessage - 256) / 4 * 3)` bytes; every `chunk` frame itself fits `maxMessage`.
+- When both sides declared `chunked`, a frame over `maxMessage` is cut by `Chunk::frames` into slices of at most `min(8 MiB, (maxMessage - room) / 4 * 3)` bytes; `room` is the serialized metadata of that `chunk` frame with its real `transfer`, `seq` and `last` (not a constant 256), so a long endpoint id shrinks the slice and every `chunk` frame still fits `maxMessage`. If an encoded `chunk` would still be over the limit (a safeguard; it should not happen), the writer does not hand it to `far.send`; the session ends with a transport error naming the frame's size and the limit.
 - When the whole frame is over the session's `max_transfer`, the sender fails only that call before slicing, as `SESS-71` says, with `limit` set to `max_transfer`; this takes precedence over `maxMessage`.
 - A receiver whose own `max_transfer` is exceeded ends the session as `SESS-87` says; `maxMessage` is only the sender's declaration about this end's transport and does not change the reassembly cap.
 - Protocol version, capability strings and the `chunk` frame format are unchanged; the change is only in the Rust host's `rutis/sessions` service.
@@ -66,6 +66,8 @@ svc.take: argument 2 cannot be sent: the message would be 17825803 bytes, over t
 ```
 
 `data` is `{"argument":2,"limit":16777216,"part":"argument"}`, code `bad-value`. That frame is never handed to `far.send`.
+
+A `chunk` that would still be over the declared limit after slicing by its real metadata (a safeguard; it should not happen) is not handed to `far.send`: the session ends with a transport error whose reason is `a chunk frame would be <n> bytes, over the channel's limit of <limit> bytes`.
 
 ## 4. What developers see
 

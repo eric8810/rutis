@@ -1695,7 +1695,15 @@ fn write_frames(outbound: Arc<Outbound>, mut sender: Box<dyn Sender>, channel: W
                 let mut result = Ok(());
                 for chunk in Chunk::frames(&bytes, limit, &transfer) {
                     match serde_json::to_vec(&chunk) {
-                        Ok(encoded) => result = sender.send(&encoded),
+                        Ok(encoded) if encoded.len() <= limit => result = sender.send(&encoded),
+                        Ok(encoded) => {
+                            result = Err(ChannelError::Closed {
+                                reason: format!(
+                                    "a chunk frame would be {} bytes, over the channel's limit of {limit} bytes",
+                                    encoded.len()
+                                ),
+                            });
+                        }
                         Err(error) => {
                             result = Err(ChannelError::Closed {
                                 reason: error.to_string(),
@@ -2315,10 +2323,9 @@ impl Connection {
     fn chunks(&self) -> bool {
         self.supports(chunks::CHUNKED)
             && self.declares(chunks::CHUNKED)
-            && self
-                .0
-                .max_message
-                .is_some_and(|limit| chunks::slice_size(limit) > 0)
+            && self.0.max_message.is_some_and(|limit| {
+                chunks::slice_size(limit, &format!("{}1", self.0.local_prefix)) > 0
+            })
     }
     /// The largest frame this side may send: the channel's limit, or the
     /// reassembly cap when the far end takes chunks (#1361, SESS-88).

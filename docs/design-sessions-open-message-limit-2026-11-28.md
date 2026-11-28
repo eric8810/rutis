@@ -26,7 +26,7 @@ open(far: Far, options?: Options): Near
 
 **D2 只把声明接到现有的 `Sender::max_message()`。** `open` 把 `maxMessage` 记在 `FarSender` 上；`Session` 开场时照旧调用 `Sender::max_message()`，后续分片、重组、能力协商全部沿用协议 5，不改线格式、不加能力、不改 `chunk` 帧。
 
-**D3 非法声明快速失败，不静默截断。** `maxMessage` 必须能装下会话自己的握手帧（在默认能力列表、单字符 endpoint 下是 303 字节；实际下限随 endpoint id 与实现版本变化），且不小于一个 `chunk` 帧能装下一片的最小空间 260 字节（`FRAME_ROOM` 256 加一个 base64 四元组）；实际下限取两者较大值。零、负数、小数、非数字、超出宿主 `usize` 的值都让这次 `open` 以 `bad-argument` 失败，文字说明是哪个值、允许的范围。`{}`、`null` 与不写相同。
+**D3 非法声明快速失败，不静默截断。** `maxMessage` 必须能装下会话自己的握手帧，也要能装下至少一个 `chunk` 帧（后者按 `transfer` 的实际序列化元数据计算，不是固定余量）。两者取较大值；默认能力列表、单字符 endpoint 下这个下限是 303 字节。零、负数、小数、非数字、超出宿主 `usize` 的值都让这次 `open` 以 `bad-argument` 失败，文字说明是哪个值、允许的范围。`{}`、`null` 与不写相同。
 
 **D4 `maxMessage` 只是通道的单帧上限，`max_transfer` 仍是一次会话的总预算。** 前者由连接插件声明，后者由宿主用 `SessionOptions::max_transfer` 或 `RUTIS_MAX_TRANSFER` 设置（默认 256 MiB）。声明 `maxMessage` 不会提高、也不会降低 `max_transfer`。
 
@@ -40,7 +40,7 @@ open(far: Far, options?: Options): Near
 - 记录式的 `far`（Python、Go 等）如果自己带了 `maxMessage` 字段，`open` 明确报错并指向第二个参数，避免“写了但没生效”。
 - 多余的第三个参数让 `open` 失败。
 - 合法声明被记为 `Some(bytes)`；`FarSender::max_message()` 返回它。会话开场后该值不再改变。
-- 双方声明 `chunked` 时，超过 `maxMessage` 的整帧由 `Chunk::frames` 切片，每片至多 `min(8 MiB, (maxMessage - 256) / 4 * 3)` 字节；每个 `chunk` 帧自己不超过 `maxMessage`。
+- 双方声明 `chunked` 时，超过 `maxMessage` 的整帧由 `Chunk::frames` 切片，每片至多 `min(8 MiB, (maxMessage - room) / 4 * 3)` 字节；`room` 是该 `chunk` 帧按实际 `transfer`、`seq`、`last` 序列化后的元数据长度（不是固定 256），所以端点 id 很长时片长会跟着缩小，每个 `chunk` 帧仍不超过 `maxMessage`。编码后的 `chunk` 若仍超过上限（防护，正常不会发生），发送线程不把它交给 `far.send`，会话以传输错误结束并说出该帧大小和上限。
 - 整帧超过会话 `max_transfer` 时，发送方在切片前按 `SESS-71` 只让这次调用失败，`limit` 是 `max_transfer`；这优先于 `maxMessage`。
 - 接收方重组超过自己的 `max_transfer` 时按 `SESS-87` 结束会话；`maxMessage` 只是发送方对本端通道的声明，不影响重组上限。
 - 协议版本、能力字符串、`chunk` 帧格式都不变；本次改动只在 Rust 宿主的 `rutis/sessions` 服务里。
@@ -66,6 +66,8 @@ svc.take: argument 2 cannot be sent: the message would be 17825803 bytes, over t
 ```
 
 `data` 是 `{"argument":2,"limit":16777216,"part":"argument"}`，错误码 `bad-value`。这个帧不会被交给 `far.send`。
+
+分片时按实际元数据切分后仍超过声明上限的 `chunk`（防护，正常不会发生）不会交给 `far.send`：会话以传输错误结束，原因是 `a chunk frame would be <n> bytes, over the channel's limit of <limit> bytes`。
 
 ## 4. 开发者看到什么
 

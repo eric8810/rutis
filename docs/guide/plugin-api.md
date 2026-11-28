@@ -1441,7 +1441,7 @@ export default definePlugin({
 - 要在 `inject` 里写 `rutis/sessions`；没写时 `open` 失败：`declare rutis/sessions in inject`。名字在 `rutis/` 下，与 rutis 自己的事件一样，好让 `sessions` 留给宿主自己的服务（0.19.2 及以前叫 `sessions`）。
 - `maxMessage` 是这条通道**单条消息**的上限（字节），即 `send` 能收下的最大长度；它不是一次调用或会话的总预算。会话自己的总预算是 `max_transfer`（默认 256 MiB，可用 `RUTIS_MAX_TRANSFER` 设置），两者不能混为一谈。
 - 不写 `maxMessage` 时与以前相同：会话不声明通道上限，超过承载上限的帧仍由承载自己拒绝。写了之后，如果两端都声明了 `chunked`（0.23 的七种实现都声明），超过它的整帧由协议 5 的 `chunk` 帧承载，参数和返回值都一样；两端没有都声明时，超过它的调用按原行为以 `bad-value` 失败，不会发出超过声明上限的消息。
-- `maxMessage` 必须能装下会话自己的握手帧（默认能力、单字符 id 时 303 字节），且不少于一个 `chunk` 帧的 260 字节；实际下限取两者较大值。不满足时 `open` 失败，错误码 `bad-argument`，文字说明哪个值不合法。`{}` 或 `null` 与不写相同。
+- `maxMessage` 必须能装下会话自己的握手帧和至少一个 `chunk` 帧（后者按实际 `transfer` 元数据计算）；不足时 `open` 失败，错误码 `bad-argument`，文字说明哪个值不合法。`{}` 或 `null` 与不写相同。
 - Python、Go 等把 `far` 作为记录传来的语言，`options` 是第二个参数（Go 用 `Open(ctx, Far, Options)`，`Options.MaxMessage` 带 `omitempty`，零值表示不声明）；JS 里是 `open(far, { maxMessage })`。
 - 旧调用 `open(far)` 完全不变。
 - 会话挂在调用 `open` 的插件下面：这个插件卸载，它的会话与对面的插件全部卸载。
