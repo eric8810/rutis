@@ -1414,8 +1414,9 @@ The [connection plugin guide](https://github.com/arcships/rutis-network/blob/351
 type Close = { kind: 'done' } | { kind: 'replaced' } | { kind: 'rejected'; reason: string }
 interface Far  { send(message: Uint8Array): void; close(why: Close): void }
 interface Near { receive(message: Uint8Array): Promise<void>; end(why: Close): void }
+interface Options { maxMessage?: number }
 // the service rutis/sessions
-open(far: Far): Near
+open(far: Far, options?: Options): Near
 ```
 
 ```ts
@@ -1429,7 +1430,7 @@ export default definePlugin({
     const near = ctx.use('rutis/sessions').open({
       send: m => ws.send(m),
       close: why => ws.close(why.kind === 'rejected' ? 4003 : why.kind === 'replaced' ? 4002 : 1000),
-    })
+    }, { maxMessage: 16 * 1024 * 1024 })
     ws.onmessage = e => near.receive(new Uint8Array(e.data))
     ws.onclose = () => near.end({ kind: 'done' })
     ctx.effect(() => ws.close())
@@ -1438,6 +1439,11 @@ export default definePlugin({
 ```
 
 - Write `rutis/sessions` in `inject`; without it, `open` fails: `declare rutis/sessions in inject`. The name is under `rutis/`, as rutis's own events are, so that `sessions` stays free for the host's own services (up to 0.19.2 it was `sessions`).
+- `maxMessage` is the limit on **one message** this channel carries, in bytes: the most `send` takes. It is not the budget of one call or session. That budget is the session's `max_transfer` (256 MiB by default, set with `RUTIS_MAX_TRANSFER`); the two are different limits.
+- Without `maxMessage`, nothing changes: the session declares no channel limit, and a frame over the transport's limit is still refused by the transport. With it, when both ends declared `chunked` (all seven implementations of 0.23 do), a larger frame is carried in protocol 5 `chunk` frames; when they did not both declare it, a call over the limit fails as before with `bad-value`, and no message over the declared limit is sent.
+- `maxMessage` must be a whole number of bytes and at least 260 (the least room one `chunk` frame needs); otherwise `open` fails with code `bad-argument`, naming the value. `{}` and `null` mean the same as leaving it out.
+- Languages that pass `far` as a record, such as Python and Go, pass `options` as the second argument (Go: `Open(ctx, Far, Options)`, with `omitempty` on `Options.MaxMessage` so zero means no declaration); in JS it is `open(far, { maxMessage })`.
+- An old `open(far)` call is unchanged.
 - The session hangs under the plugin that called `open`: when that plugin unloads, its sessions and the far end's plugins all unload.
 - `receive` completes once the message is in the session's receive queue; the queue holds 64 messages, and when it is full `receive` waits, which carries backpressure back to the connection.
 - The far end's plugins are named `<far id>:<plugin>` here; to have the far end run a plugin, write a row `<connection row>:<plugin>` in rutis.json (for example `relay:contacts`); while the far end is not there, that row waits.

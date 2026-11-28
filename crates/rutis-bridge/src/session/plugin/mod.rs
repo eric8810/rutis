@@ -107,8 +107,10 @@ impl Session {
     /// every language: `open(far)` mounts a session below the calling
     /// row, on a channel made of `far = { send, close }` and the returned
     /// `near = { receive, end }` (`docs/design-remote-session-2026-10-28.md`
-    /// §5.2). The caller declares `rutis/sessions` in its `inject`. The host
-    /// mounts it once, on its root.
+    /// §5.2). `open(far, { maxMessage })` also declares the most bytes one
+    /// `far.send` takes, so the session chunks larger frames (#1411). The
+    /// caller declares `rutis/sessions` in its `inject`. The host mounts it
+    /// once, on its root.
     pub fn service() -> impl DynPlugin {
         open::Sessions
     }

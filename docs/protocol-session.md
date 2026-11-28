@@ -296,7 +296,7 @@
 
 ## 10. 消息大小、嵌套深度与出站积压
 
-`SESS-70` **当前。** 消息大小上限是承载的规则，不是帧的规则。进程管道与 WebSocket 默认 16 MiB（16777216 字节）；WebSocket 的 `Limits.max_message` 可配置。内存通道没有上限。双方声明 `chunked` 时，超过上限的帧由 §2.5 的 `chunk` 帧承载，单帧上限变为会话的 `max_transfer`（默认 256 MiB，`SESS-88`）。`crates/rutis-bridge/src/pipe/lines.rs:13-28`；`crates/rutis-bridge/src/websocket/config.rs:104-108,132-141`；`crates/rutis-bridge/src/channel/mod.rs:32-42`
+`SESS-70` **当前。** 消息大小上限是承载的规则，不是帧的规则。进程管道与 WebSocket 默认 16 MiB（16777216 字节）；WebSocket 的 `Limits.max_message` 可配置。内存通道没有上限。连接插件经 Rust 的 `rutis/sessions.open(far, { maxMessage })` 交给宿主的通道，其单帧上限由插件声明，`FarSender::max_message()` 返回它（#1411）；不声明时按这里的无上限处理。双方声明 `chunked` 时，超过上限的帧由 §2.5 的 `chunk` 帧承载，单帧上限变为会话的 `max_transfer`（默认 256 MiB，`SESS-88`）。`crates/rutis-bridge/src/pipe/lines.rs:13-28`；`crates/rutis-bridge/src/websocket/config.rs:104-108,132-141`；`crates/rutis-bridge/src/channel/mod.rs:32-42`；`crates/rutis-bridge/src/session/plugin/open.rs` 的 `channel_limit`、`FarSender`
 
 `SESS-71` **当前。** 会话在开场时记下 `Sender::max_message()`，并对它要写的每个帧先比较字节数。超限的帧不写出：调用以 `bad-value` 失败，`data` 指明部位（`part`，参数时还带 `argument`）和 `limit`，文字写明哪个调用、哪个参数或结果、多少字节；会话和其他调用继续。双方声明 `chunked` 时，比较的上限是会话的 `max_transfer`（默认 256 MiB），超过才失败（`SESS-88`）。`crates/rutis-bridge/src/session/rpc.rs` 的 `send_limit`、`serialized`；`crates/rutis-bridge/src/session/rpc/crossing.rs:104-113,221-246`；测试 `crates/rutis-bridge/src/session/rpc/tests.rs::a_message_over_the_limit_fails_only_its_call`、`::the_limit_and_the_call_are_named`；`docs/guarantees.md` 的 `bridge/bad-values`、`bridge/large-and-deep-values`
 

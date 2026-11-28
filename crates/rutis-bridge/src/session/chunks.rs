@@ -31,6 +31,13 @@ pub const DEFAULT_MAX_TRANSFER: usize = 256 << 20;
 /// transfer id, the sequence number, the flag and the JSON syntax.
 const FRAME_ROOM: usize = 256;
 
+/// The smallest message limit a connection plugin can declare for its
+/// channel (`rutis/sessions.open`, #1411): the room a `chunk` frame needs
+/// plus one base64 quartet. Below it [`slice_size`] is 0, so no frame could
+/// ever be chunked; `sessions.open` refuses such a limit rather than accept
+/// a declaration chunking can never use.
+pub(crate) const MIN_MESSAGE_LIMIT: usize = FRAME_ROOM + 4;
+
 /// The largest slice whose `chunk` frame, base64 included, fits `limit`
 /// bytes; 0 when not even one byte does. A smaller transport limit shrinks
 /// the slice, so a chunk frame never exceeds the transport itself.
