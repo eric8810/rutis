@@ -32,6 +32,8 @@ The requirement: an app hands over an already admitted duplex channel; the SDK c
 
 ## 3. Public API
 
+The names, parameter order, defaults and error types in this section are the frozen shape for #1415 and #1416; implementation may add docs, tests and internal adapters, but not change the shape.
+
 ### 3.1 Swift
 
 ```swift
