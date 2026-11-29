@@ -52,3 +52,39 @@ rutis: connected to my-link
 - 0.25 不公开 `Peer`/`PeerOptions`；custom link 只通过 `RutisApp` 使用 session。
 - 16 MiB 单帧、17 MiB `chunked` 在移动 custom link 上验收；`maxTransfer` 超限只失败那次调用。
 - 不需要迁移；发布前以 0.25.0 的完整发布说明为准。
+
+## 其他新增与可选项（#1411、#1323–#1326）
+
+这些都不要求迁移；不写配置、不设环境变量、不用新 API 时按 0.23 的行为运行。
+
+### `sessions.open` 的 `maxMessage`
+
+连接插件可传第二个可选参数 `{ maxMessage }`，声明通道的单帧上限。两端都声明 `chunked` 时，超过 16 MiB 的值自动切成 `chunk` 帧并在对面重组；旧宿主忽略这个参数，超限帧仍按旧行为断链。连接插件和宿主一起升级才能用透明分块。超过 `maxTransfer` 只失败那次调用（`bad-value`）。
+
+### 单行卸载预算
+
+设置 `RUTIS_ROW_UNLOAD_TIMEOUT`（秒，默认不设限）或运行时选项后，Node/Bun/Python 的单行卸载只对用户清理计时。超时后停止等待卡住的清理、跳过余下用户清理、跑完服务/监听器/导出器撤回，并写一行诊断；卡住的旧代码可能仍在后台，之后允许重载。需要硬隔离时把该行放进独立运行时实例。
+
+### 事件 mode 目录
+
+`rutis.json` 可选 `events`：
+
+```json
+{
+  "format": 1,
+  "events": {
+    "message": { "mode": "bail" },
+    "http/request": { "mode": "waterfall", "on_mismatch": "error" }
+  }
+}
+```
+
+`warn`（默认）保留原分发并去重报告；`error` 在调用任何监听器之前拒绝。`rutis-host check` 会把插件自愿声明的事件方式与目录比对；目录写错（未知 mode/policy、空名、`rutis/*`、`internal/*`）会让 `check`/`run`/`dev` 启动前失败。不写 `events` 完全不变。
+
+### 托管 timer
+
+Node 叶子、Bun、Python 和 Rust 提供 `ctx.timeout(delay, callback)` / `ctx.interval(period, callback)`；单位分别是毫秒、毫秒、秒和 `Duration`。`interval` 是 fixed-delay：上一次回调（含异步）完成后才计下一拍，不重叠；卸载时自动取消，返回的取消句柄幂等。原生 Cordis 插件拿不到这两个方法，裸 timer/socket/pool 仍是作者责任。
+
+### 动态等待诊断
+
+两行环的旧措辞不变；三行以上会给出 `CycleChain` 的完整路径，等待链落到无人声明的服务且存在未启动候选行时给 `UnknownProvider` 线索（明确不称其为环）。这是诊断输出和 `WaitReason` 新增变体，不改变等待行为。

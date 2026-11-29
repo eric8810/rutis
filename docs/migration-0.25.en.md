@@ -52,3 +52,39 @@ rutis: connected to my-link
 - 0.25 does not publish `Peer`/`PeerOptions`; a custom link uses sessions through `RutisApp`.
 - 16 MiB single-frame and 17 MiB `chunked` are verified over the mobile custom link; a call over `maxTransfer` fails only that call.
 - No migration is needed; the complete 0.25.0 release notes are authoritative before release.
+
+## Other additions and opt-ins (#1411, #1323–#1326)
+
+None requires a migration; without the config, environment variable or new API, 0.23 behavior is unchanged.
+
+### `sessions.open`'s `maxMessage`
+
+A connection plugin may pass the optional second argument `{ maxMessage }` to declare its channel's per-frame limit. When both ends declare `chunked`, values over 16 MiB are sliced into `chunk` frames and reassembled at the far end; an old host ignores the argument and an over-limit frame still breaks the channel as before. Plugin and host must upgrade together for transparent chunking. A call over `maxTransfer` fails only that call (`bad-value`).
+
+### Per-row unload budget
+
+With `RUTIS_ROW_UNLOAD_TIMEOUT` (seconds, unlimited when unset) or the runtime option, Node/Bun/Python time only a row's user cleanups. On expiry the runtime stops waiting for the stuck cleanup, skips the remaining user cleanups, finishes service/listener/exporter withdrawals, and writes one diagnostic line; the stuck old code may still run, and later reloads are allowed. Use a separate runtime instance when hard isolation is needed.
+
+### Event mode catalog
+
+`rutis.json` may declare optional `events`:
+
+```json
+{
+  "format": 1,
+  "events": {
+    "message": { "mode": "bail" },
+    "http/request": { "mode": "waterfall", "on_mismatch": "error" }
+  }
+}
+```
+
+`warn` (the default) keeps the dispatch and reports once; `error` rejects before calling any listener. `rutis-host check` compares the catalog with event modes a plugin volunteers; a malformed catalog (unknown mode/policy, empty name, `rutis/*`, `internal/*`) makes `check`/`run`/`dev` fail before start. Without `events`, nothing changes.
+
+### Managed timers
+
+Node leaf, Bun, Python and Rust provide `ctx.timeout(delay, callback)` / `ctx.interval(period, callback)`; the units are milliseconds, milliseconds, seconds and `Duration`. `interval` is fixed-delay: the next period starts only after the previous callback (including an async one) finishes, so ticks never overlap; unload cancels them, and the returned cancel handle is idempotent. Native Cordis plugins do not get these methods; bare timers/sockets/pools remain the author's responsibility.
+
+### Dynamic wait diagnostics
+
+Two-row cycle wording is unchanged; three or more rows get the full `CycleChain` path, and a wait chain that reaches a service nobody declares while an unstarted candidate row exists gets an `UnknownProvider` lead (explicitly not called a cycle). This changes diagnostics and adds `WaitReason` variants, not wait behavior.
