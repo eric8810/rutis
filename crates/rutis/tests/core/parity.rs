@@ -207,44 +207,6 @@ async fn yields() {
     }
 }
 
-/// 状态迁移日志((plugin_id, from, to) 列表)。
-type TransitionLog = Arc<Mutex<Vec<(PluginId, FiberState, FiberState)>>>;
-
-/// 收集状态迁移事件(D24:锁内 FIFO 入队、锁外分发)。
-struct StatusLog {
-    seen: Arc<Mutex<Vec<(PluginId, FiberState, FiberState)>>>,
-}
-
-impl StatusLog {
-    /// 作为 `FiberStatusChanged` 的监听器。
-    fn listener(self) -> impl Listener<FiberStatusChanged> {
-        move |e: Arc<FiberStatusChanged>, _| {
-            let seen = self.seen.clone();
-            async move {
-                seen.lock().unwrap().push((e.plugin_id, e.from, e.to));
-                Ok(None)
-            }
-        }
-    }
-}
-
-fn transitions_of(log: &TransitionLog, id: PluginId) -> Vec<(FiberState, FiberState)> {
-    log.lock()
-        .unwrap()
-        .iter()
-        .filter(|(pid, _, _)| *pid == id)
-        .map(|(_, from, to)| (*from, *to))
-        .collect()
-}
-
-async fn wait_transitions(log: &TransitionLog, id: PluginId, at_least: usize) {
-    until(
-        || transitions_of(log, id).len() >= at_least,
-        "the fiber to change state enough",
-    )
-    .await;
-}
-
 /// 分段装配(dispose.spec async yield 系列的 Rust 载体):每段先等放行门,
 /// 段体落地奇数值,注册偶数值清理;段间检查取消——当前段惯性完成后才中止,
 /// 后续段不再执行(对齐 TS async generator 的 abort 语义)。
