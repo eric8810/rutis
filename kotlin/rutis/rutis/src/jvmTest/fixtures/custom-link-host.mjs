@@ -3,12 +3,21 @@
 // `greeting` service the Kotlin app announces. It prints `service:<value>`
 // once the call returns, which is the value the test asserts.
 import { createConnection } from 'node:net'
+import { createHash } from 'node:crypto'
 import { Session } from '../../../../../../node/rutis-runtime/src/session.mjs'
 
 const path = process.argv[2]
 const socket = createConnection(path)
 let buffered = ''
 let session
+let echoTested = false
+
+const digest = value => createHash('sha256').update(value).digest('hex')
+const nonuniform = size => {
+    const parts = []
+    for (let at = 0; at < size; at += 4) parts.push(`x${at.toString(36)}y`)
+    return parts.join('').slice(0, size)
+}
 socket.setNoDelay(true)
 socket.on('error', () => {})
 socket.on('connect', () => process.stdout.write('ready\n'))
@@ -32,6 +41,20 @@ session = new Session({
                 if (service && typeof service.say === 'function') {
                     const value = await session.callFunctionAsync(service.say, [])
                     process.stdout.write(`service:${value}\n`)
+                }
+                if (service && typeof service.echo === 'function' && !echoTested) {
+                    echoTested = true
+                    for (const [label, size] of [['16', 16 * 1024 * 1024], ['17', 17 * 1024 * 1024]]) {
+                        const value = nonuniform(size)
+                        const got = await session.callFunctionAsync(service.echo, [value])
+                        if (got.length !== size || digest(got) !== digest(value)) {
+                            throw new Error(`echo ${label} MiB came back wrong`)
+                        }
+                        process.stdout.write(`echo${label}:${digest(got)}\n`)
+                    }
+                    const calls = await session.callFunctionAsync(service.count, [])
+                    process.stdout.write(`count:${calls}\n`)
+                    process.stdout.write('done\n')
                 }
                 return null
             }

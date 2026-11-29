@@ -27,11 +27,84 @@ class CustomLinkInteropTest {
         fun say(): String = "hello from Kotlin"
     }
 
+    @RutisService
+    class Echo {
+        private var calls = 0
+
+        fun echo(value: String): String {
+            calls += 1
+            return value
+        }
+
+        fun count(): Int = calls
+    }
+
     private class TestChannel(private val channel: Channel) : RutisChannel {
         override val maxMessage = 16 * 1024 * 1024
         override suspend fun send(message: ByteArray) = withContext(Dispatchers.IO) { channel.send(message) }
         override suspend fun receive(): ByteArray? = withContext(Dispatchers.IO) { channel.recv() }
         override fun close() = channel.close("closed")
+    }
+
+    @Test
+    fun aNodeHostCarries16And17MiBBothWays() {
+        val root = repoRoot()
+        val fixture = root?.resolve("kotlin/rutis/rutis/src/jvmTest/fixtures/custom-link-host.mjs")
+        val node = onPath("node")
+        if (fixture == null || !Files.isRegularFile(fixture) || node == null) return
+
+        val dir = Files.createTempDirectory(Path.of("/tmp"), "rutis-custom-link-big-")
+        val socket = dir.resolve("s")
+        val server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)
+        server.bind(UnixDomainSocketAddress.of(socket))
+        var process: Process? = null
+        var app: RutisApp? = null
+        val output = ByteArrayOutputStream()
+        try {
+            process = ProcessBuilder(node.toString(), fixture.toString(), socket.toString())
+                .directory(root.toFile())
+                .redirectErrorStream(true)
+                .start()
+            val running = process
+            Thread { runCatching { running.inputStream.copyTo(output) } }.apply { isDaemon = true }.start()
+            val accepted = CompletableFuture.supplyAsync { server.accept() }.get(10, TimeUnit.SECONDS)
+            val channel = TestChannel(LocalChannels.of(accepted))
+            val greeting = Rutis.define<Rutis.NoConfig>(name = "greeting") { ctx, _ ->
+                ctx.provide("greeting", Greeting())
+            }
+            val echo = Rutis.define<Rutis.NoConfig>(name = "echo") { ctx, _ ->
+                ctx.provide("echo", Echo())
+            }
+            app = RutisApp(
+                plugins = listOf(greeting, echo),
+                link = object : RutisLink {
+                    override val description = "node"
+                    override suspend fun connect(): RutisChannel = channel
+                },
+                id = "pad",
+                log = {},
+            ).also { it.start() }
+
+            runBlocking { withTimeout(10_000) { app.state.first { it is RutisState.Connected } } }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+            while (System.nanoTime() < deadline && !output.toString(Charsets.UTF_8).contains("done")) {
+                Thread.sleep(20)
+            }
+            val text = output.toString(Charsets.UTF_8)
+            assertTrue(text.contains("echo16:"), "the 16 MiB echo: $text")
+            assertTrue(text.contains("echo17:"), "the 17 MiB echo: $text")
+            assertTrue(text.contains("count:2"), "one call each: $text")
+        } finally {
+            app?.stop()
+            runCatching { server.close() }
+            process?.let {
+                if (it.isAlive) {
+                    it.waitFor(5, TimeUnit.SECONDS)
+                    if (it.isAlive) it.destroyForcibly()
+                }
+            }
+            dir.toFile().deleteRecursively()
+        }
     }
 
     @Test

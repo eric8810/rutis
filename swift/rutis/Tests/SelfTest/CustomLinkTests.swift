@@ -2,7 +2,7 @@
 import Foundation
 @testable import Rutis
 
-private final class TestChannel: RutisChannel, @unchecked Sendable {
+final class TestChannel: RutisChannel, @unchecked Sendable {
     private let channel: Channel
     let maxMessage: Int
 
