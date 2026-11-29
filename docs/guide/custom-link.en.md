@@ -2,7 +2,7 @@
 
 [中文](custom-link.md)
 
-Status: available from 0.24; the Swift and Kotlin public API is in the [design](../design-mobile-custom-channel-2026-11-29.en.md).
+Status: available from 0.25; the Swift and Kotlin public API is in the [design](../design-mobile-custom-channel-2026-11-29.en.md).
 For: an app that already has its own connection layer (RCP, a private transport, its own relay) and wants rutis sessions, services and events over that channel.
 
 ## 1. What it solves
@@ -142,4 +142,4 @@ The repository's interop tests (`CustomLinkInteropTest`, `CustomLinkInteropTests
 - Swift app guide: [swift-app.en.md](swift-app.en.md)
 - Kotlin app guide: [kotlin-app.en.md](kotlin-app.en.md)
 - Session protocol: [protocol-session.en.md](../protocol-session.en.md)
-- 0.24 release notes: [0.24.0](../releases/0.24.0.en.md)
+- 0.25 release notes: [0.25.0](../releases/0.25.0.en.md)

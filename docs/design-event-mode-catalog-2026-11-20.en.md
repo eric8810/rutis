@@ -2,7 +2,7 @@
 
 [中文](design-event-mode-catalog-2026-11-20.md)
 
-Status: final; steps 1–4 are implemented (0.24). Date: 2026-11-20; status update: 2026-11-29.
+Status: final; steps 1–4 are implemented (0.25). Date: 2026-11-20; status update: 2026-11-29.
 Issue: [#1324](https://github.com/arcships/rutis/issues/1324). Implemented by steps 1–4 in §6.
 
 ## 1. Where things stand and what to solve

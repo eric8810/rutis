@@ -2,7 +2,7 @@
 
 [English](design-mobile-custom-channel-2026-11-29.en.md)
 
-状态：定稿，未实现（0.24；Swift、Kotlin 实现在 #1415、#1416）。日期：2026-11-29。
+状态：定稿，已实现（0.25；Swift、Kotlin 在 #1415、#1416）。日期：2026-11-29。
 Issue：[#1414](https://github.com/arcships/rutis/issues/1414)，父项 [#1412](https://github.com/arcships/rutis/issues/1412)。
 
 ## 1. 现在怎样
@@ -22,7 +22,7 @@ rutis-network 的 RCP 移动连接层（#46）已经能建立一条准入、端�
 | D3 | `maxMessage` 属于 `RutisChannel`；`maxTransfer` 属于 `RutisApp` 的 custom-link 配置 | 单帧上限是传输自己的规则，只有 link 知道；一次会话的总传输预算是应用给会话的，默认 256 MiB，可显式覆盖 `RUTIS_MAX_TRANSFER` |
 | D4 | 公开通道用 `async` / `suspend` 方法；SDK 内部把它适配到会话的阻塞读写线程 | RCP 和现代移动连接层本来就是异步的；会话仍只要求"一个发送者、一个接收者、关闭可从任意处调用"，适配器在 SDK 内完成，不要求应用使用 SDK 的线程模型 |
 | D5 | link 的失败分 `refused`（停止）与可重试（按既有退避重连）；通道建立之后的协议错误由会话自己分类 | 准入失败只有 link 知道；协议版本、id、能力不兼容仍由会话的握手决定，保持与内置连接、其他运行时一致 |
-| D6 | 只增加公开 API，不改内置 `connect:` / `listen:` 的行为；0.24 的 minor 版本，写进公共 API 快照、R8 与 reproducibility 检查 | custom link 是可选扩展点；旧应用、插件 API、会话协议 5 都不变 |
+| D6 | 只增加公开 API，不改内置 `connect:` / `listen:` 的行为；0.25 的 minor 版本，写进公共 API 快照、R8 与 reproducibility 检查 | custom link 是可选扩展点；旧应用、插件 API、会话协议 5 都不变 |
 
 **不采用**：直接把 `Peer` 公开。那会把 `Endpoint`、`PeerOptions`、`Value` 和 `Runtime` 的内部形状冻结成公共契约，并让应用绕过 `RutisApp` 的插件安装与服务报出；这不是 #1412 需要的入口。
 
@@ -164,7 +164,7 @@ Kotlin 的构造器在 `maxTransfer` 不是正整数时抛 `IllegalArgumentExcep
 | `RutisLinkError` / `RutisLinkException` | 公开 enum | 公开 sealed class | 只用于 `connect()` 的分类 |
 | `RutisChannelError` / `RutisChannelException` | 公开 struct | 公开 class | `receive()` 的稳定原因 |
 | `RutisApp` custom init | 公开 | 公开 | 只加不删 |
-| `Peer`、`PeerOptions`、内部 `Channel` | 不公开 | 不公开 | 0.24 不承诺 |
+| `Peer`、`PeerOptions`、内部 `Channel` | 不公开 | 不公开 | 0.25 不承诺 |
 
 ## 4. 规则
 
@@ -320,7 +320,7 @@ rutis.stop()
 ## 7. 兼容、semver 与检查
 
 - 只增加：`RutisChannel`、`RutisLink`、`RutisLinkError` / `RutisLinkException`、`RutisChannelError` / `RutisChannelException`、`RutisApp` custom-link 构造器。内置 `connect:` / `listen:` 构造器和 `RutisApp` 的现有行为不变；插件 API、会话协议 5、`rutis.json` 不变。
-- 0.24 是 minor：新名字是 additive；不删除、不改名、不改变现有公开方法的语义。需要写进 0.24 的发布说明（additive，不需要迁移）。
+- 0.25 是 minor：新名字是 additive；不删除、不改名、不改变现有公开方法的语义。需要写进 0.25 的发布说明（additive，不需要迁移）。
 - 公共 API 快照：
   - Swift `swift/rutis/public-api.txt` 在 #1415 增加上述协议/枚举/构造器；
   - Kotlin `kotlin/rutis/rutis/api/jvm/rutis.api` 与 `api/android/rutis.api` 在 #1416 增加接口/类/构造器描述符；
@@ -342,7 +342,7 @@ rutis.stop()
 
 ## 9. 明确不做
 
-- 不公开 `Peer` / `PeerOptions` / 内部 `Channel`；不在 0.24 承诺 session 级公共 API。
+- 不公开 `Peer` / `PeerOptions` / 内部 `Channel`；不在 0.25 承诺 session 级公共 API。
 - 不增加内置 transport；RCP、TCP、蓝牙等都是应用自己的 link。
 - 不在 session 层接收 token、证书、身份或 E2E 密钥。
 - 不改变内置 `connect:` / `listen:` 的行为、默认值或错误分类。

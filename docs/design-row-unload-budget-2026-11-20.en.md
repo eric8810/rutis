@@ -2,7 +2,7 @@
 
 [中文](design-row-unload-budget-2026-11-20.md)
 
-Status: final; Node, Bun and Python are implemented (0.24). Date: 2026-11-20 (same-day revision: aligned with the existing "plugins are trusted; no sandbox" trust model — after a timeout the runtime only observes and reports, and no longer refuses same-process reloads); status update: 2026-11-29. Base: after 0.23.0.
+Status: final; Node, Bun and Python are implemented (0.25). Date: 2026-11-20 (same-day revision: aligned with the existing "plugins are trusted; no sandbox" trust model — after a timeout the runtime only observes and reports, and no longer refuses same-process reloads); status update: 2026-11-29. Base: after 0.23.0.
 Issue: [#1323](https://github.com/arcships/rutis/issues/1323). Related: [design principles](design-philosophy.en.md) (§7), [unload order](design-unload-order-2026-11-01.en.md) (D7, D8, §3, §6), [Cordis compatibility boundaries](guide/cordis-boundaries.en.md) (§7, §8), [diagnostics design](design-diagnostics-2026-10-26.en.md) (§2, §4.5, §6), [remote plugins](design-remote-plugins-2026-10-03.en.md) (§7), [multilang runtimes](design-multilang-runtimes-2026-10-03.en.md) (§2), [events protocol](design-events-protocol-2026-10-18.en.md) (§7.1).
 
 ## 1. Where things stand, semantic state difference, and what to solve

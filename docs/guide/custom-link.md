@@ -2,7 +2,7 @@
 
 [English](custom-link.en.md)
 
-状态：0.24 起可用；Swift 与 Kotlin 的公共 API 见 [设计稿](../design-mobile-custom-channel-2026-11-29.md)。
+状态：0.25 起可用；Swift 与 Kotlin 的公共 API 见 [设计稿](../design-mobile-custom-channel-2026-11-29.md)。
 适用：应用已经有一条自己的连接层（RCP、私有传输、自有中继），想在这条通道上接入 rutis 的 session、服务和事件。
 
 ## 1. 它解决什么
@@ -142,4 +142,4 @@ SDK 内部的接收队列有界（64 条）；`send` 的适配器同一时刻只
 - Swift 应用指南：[swift-app.md](swift-app.md)
 - Kotlin 应用指南：[kotlin-app.md](kotlin-app.md)
 - 会话协议：[protocol-session.md](../protocol-session.md)
-- 0.24 发布说明：[0.24.0](../releases/0.24.0.md)
+- 0.25 发布说明：[0.25.0](../releases/0.25.0.md)

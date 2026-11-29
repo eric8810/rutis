@@ -1,8 +1,8 @@
-# 迁移到 0.24
+# 迁移到 0.25
 
-[English](migration-0.24.en.md)
+[English](migration-0.25.en.md)
 
-0.24 尚未发布；本指南只写与 0.23 的差异。0.24 不删除、不改名任何插件看得到的 API；会话协议仍是 5，`rutis.json` 的 `format` 仍是 1；不需要迁移。
+0.25 尚未发布；本指南只写与 0.23 的差异。0.25 不删除、不改名任何插件看得到的 API；会话协议仍是 5，`rutis.json` 的 `format` 仍是 1；不需要迁移。
 
 ## 新增：移动 SDK 的 custom link（#1414–#1418）
 
@@ -49,6 +49,6 @@ rutis: connected to my-link
 ### 兼容
 
 - 新增 API 是 additive；旧的 `RutisApp(connect:)` / `listen:`、插件 API、会话协议和 `rutis.json` 都不变。
-- 0.24 不公开 `Peer`/`PeerOptions`；custom link 只通过 `RutisApp` 使用 session。
+- 0.25 不公开 `Peer`/`PeerOptions`；custom link 只通过 `RutisApp` 使用 session。
 - 16 MiB 单帧、17 MiB `chunked` 在移动 custom link 上验收；`maxTransfer` 超限只失败那次调用。
-- 不需要迁移；发布前以 0.24.0 的完整发布说明为准。
+- 不需要迁移；发布前以 0.25.0 的完整发布说明为准。

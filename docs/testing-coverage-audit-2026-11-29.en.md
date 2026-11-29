@@ -1,4 +1,4 @@
-# Test coverage audit and the 0.24 reduction close-out
+# Test coverage audit and the 0.25 reduction close-out
 
 [中文](testing-coverage-audit-2026-11-29.md)
 

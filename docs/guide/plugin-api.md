@@ -696,7 +696,7 @@ Cordis 插件用 Cordis 自己的写法：`ctx.emit(thisArg, name, ...)`（以�
 
 ### 托管定时器
 
-Node 叶子插件、Bun 和 Python 0.24 起提供 `ctx.timeout(delay, callback)` 与 `ctx.interval(period, callback)`（Rust `Ctx` 也有；Swift/Kotlin 的单行 timer 不在 0.24 承诺）：
+Node 叶子插件、Bun 和 Python 0.25 起提供 `ctx.timeout(delay, callback)` 与 `ctx.interval(period, callback)`（Rust `Ctx` 也有；Swift/Kotlin 的单行 timer 不在 0.25 承诺）：
 
 | 语言 | 单位 | 返回值 |
 | --- | --- | --- |

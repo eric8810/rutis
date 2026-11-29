@@ -2,7 +2,7 @@
 
 [中文](design-sessions-open-message-limit-2026-11-28.md)
 
-Status: final, implemented (0.24 not released); date: 2026-11-28.
+Status: final, implemented (0.25 not released); date: 2026-11-28.
 Issue: [#1411](https://github.com/arcships/rutis/issues/1411).
 
 ## 1. What it is like now
@@ -82,7 +82,7 @@ const near = ctx.use('rutis/sessions').open({
 }, { maxMessage: 16 * 1024 * 1024 })
 ```
 
-With 0.24 on both ends, a 17 MiB value is cut into three `chunk` frames (8 MiB, 8 MiB, 1 MiB), about 10.67 MiB each in base64; `send` never sees a message over 16 MiB, and the business code at the far end still writes one call. Returning the same 17 MiB value works the same path in reverse, and `send` again never sees more than 16 MiB. Python passes the options as a second dictionary: `sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`. Go's service interface gains the second argument:
+With 0.25 on both ends, a 17 MiB value is cut into three `chunk` frames (8 MiB, 8 MiB, 1 MiB), about 10.67 MiB each in base64; `send` never sees a message over 16 MiB, and the business code at the far end still writes one call. Returning the same 17 MiB value works the same path in reverse, and `send` again never sees more than 16 MiB. Python passes the options as a second dictionary: `sessions.open({"send": send, "close": close}, {"maxMessage": 16 << 20})`. Go's service interface gains the second argument:
 
 ```go
 type Options struct {
@@ -114,9 +114,9 @@ The wire format and the `chunked` capability are unchanged. There is no new fiel
 
 ## 5. Compatibility and migration
 
-- Calls of `open(far)` keep their shape, return value and errors; a 0.24 host still accepts a one-argument call.
-- A 0.24 connection plugin on a 0.23 or earlier host: the old `sessions.open` ignores the second argument, so the declaration has no effect, and a whole frame over the channel's limit still breaks the channel as before. Plugin and host must move to 0.24 together for transparent chunking. This is listed under "not guaranteed" in the release notes.
-- Protocol 5 is unchanged, so no migration guide is needed; the 0.24 release notes list the new optional argument.
+- Calls of `open(far)` keep their shape, return value and errors; a 0.25 host still accepts a one-argument call.
+- A 0.25 connection plugin on a 0.23 or earlier host: the old `sessions.open` ignores the second argument, so the declaration has no effect, and a whole frame over the channel's limit still breaks the channel as before. Plugin and host must move to 0.25 together for transparent chunking. This is listed under "not guaranteed" in the release notes.
+- Protocol 5 is unchanged, so no migration guide is needed; the 0.25 release notes list the new optional argument.
 
 ## 6. Implementation
 
