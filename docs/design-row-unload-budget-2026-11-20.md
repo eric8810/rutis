@@ -2,7 +2,7 @@
 
 [English](design-row-unload-budget-2026-11-20.en.md)
 
-状态：草稿，PoC 已实现（分支 `design/1323-unload-budget`，未合并）。日期：2026-11-20（同日修订：按「插件可信、不做沙箱」的既有信任模型收敛——超时后只观测报告，不再拒绝同进程重载）。基准：`main` `5c2e143e`（0.23.0 之后）。
+状态：定稿，Node/Bun/Python 已实现（0.24）。日期：2026-11-20（同日修订：按「插件可信、不做沙箱」的既有信任模型收敛——超时后只观测报告，不再拒绝同进程重载）；状态更新：2026-11-29。基准：0.23.0 之后。
 Issue：[#1323](https://github.com/arcships/rutis/issues/1323)。相关：[设计原则](design-philosophy.md)（§7）、[卸载顺序](design-unload-order-2026-11-01.md)（D7、D8、§三、§六）、[Cordis 兼容边界](guide/cordis-boundaries.md)（§7、§8）、[诊断设计](design-diagnostics-2026-10-26.md)（§二、§4.5、§六）、[远程插件](design-remote-plugins-2026-10-03.md)（§7）、[多语言运行时](design-multilang-runtimes-2026-10-03.md)（§二）、[事件协议](design-events-protocol-2026-10-18.md)（§7.1）。
 
 ## 一、现状、语义状态差异与要解决什么
