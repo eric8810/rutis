@@ -145,7 +145,8 @@ extension Rutis {
 
     /// Starts a session serving `plugins`.
     static func startSession(channel: Channel, project: String, _ plugins: [Definition], endpoint: Endpoint,
-                             settings: Events.Settings = Events.Settings(), shelf: Shelf? = nil) throws -> (Peer, Runtime)
+                             settings: Events.Settings = Events.Settings(), shelf: Shelf? = nil,
+                             maxMessage: Int? = nil, maxTransfer: Int? = nil) throws -> (Peer, Runtime)
     {
         let runtime = Runtime(plugins, project: project, settings: settings, shelf: shelf)
         var options = PeerOptions(endpoint: endpoint)
@@ -155,6 +156,8 @@ extension Rutis {
             return try await runtime.dispatch(target, method, args)
         }
         options.arrive = { [weak runtime] method, args in runtime?.arrive(method, args) }
+        options.maxMessage = maxMessage
+        options.maxTransfer = maxTransfer
         let session = try Peer(channel: channel, options: options)
         runtime.session = session
         try session.start()

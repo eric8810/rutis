@@ -111,7 +111,7 @@ internal fun serveArgs(args: List<String>, plugins: List<Plugin>): Int {
     }
     return when (ended) {
         is Ended.Refused -> {
-            System.err.println("rutis: " + refusedLine(ended.reason))
+            System.err.println("rutis: " + ended.text)
             1
         }
         is Ended.Stopped -> if (ended.clean) {

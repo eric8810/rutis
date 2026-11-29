@@ -1,7 +1,8 @@
 //! A Go runtime that does not stop within the shutdown deadline is killed
 //! before another process starts under its name (#538). A test binary of
 //! its own: it sets `RUTIS_SHUTDOWN_TIMEOUT`, which everything in the
-//! process reads.
+//! process reads, and it counts the processes this process has started
+//! (`pipe::running_processes`), which a test beside it would add to.
 #![cfg(feature = "go")]
 
 mod common;
@@ -11,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use common::runtimes::{greet_as_main, layer, spawner, COLD};
+use crate::common::runtimes::{greet_as_main, layer, spawner, COLD};
 use rutis::host::{CtxHost, FiberState};
 use rutis::Ctx;
 use rutis_bridge::pipe::{kill_processes, running_processes};
@@ -136,6 +137,7 @@ async fn a_runtime_that_does_not_stop_in_time_is_killed_before_the_next_starts()
     // process's row or service later.
     let generation_now = generation(&loader).expect("the row runs again");
     assert!(generation_now > first_generation);
+    // clock: weak-negative — the runtime is not started again
     tokio::time::sleep(Duration::from_secs_f64(DEADLINE * 2.0)).await;
     assert_eq!(generation(&loader), Some(generation_now));
     assert_eq!(pid(&root), Some(second), "the new service stays");

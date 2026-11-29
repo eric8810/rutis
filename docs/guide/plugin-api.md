@@ -1408,12 +1408,15 @@ async 方法的调用方放弃等待（例如超时）时，调用被取消：�
 
 要让 rutis 经一条自己的连接（中继、蓝牙、别的传输）使用对面的插件，写一个连接插件：拿到一条能收发二进制消息的连接，交给服务 `rutis/sessions`。对面可以是语言运行时、自己装插件的应用，或另一个 rutis。
 
+[连接插件开发指南](https://github.com/arcships/rutis-network/blob/3518e333b862d9120c0966a4f26105fc2923ec70/docs/guide/link-plugins.md)介绍准入、分帧、背压和连接清理，并提供经过测试的 TCP bridge 和 Rust 监听示例。
+
 ```ts
 type Close = { kind: 'done' } | { kind: 'replaced' } | { kind: 'rejected'; reason: string }
 interface Far  { send(message: Uint8Array): void; close(why: Close): void }
 interface Near { receive(message: Uint8Array): Promise<void>; end(why: Close): void }
+interface Options { maxMessage?: number }
 // 服务 rutis/sessions
-open(far: Far): Near
+open(far: Far, options?: Options): Near
 ```
 
 ```ts
@@ -1427,7 +1430,7 @@ export default definePlugin({
     const near = ctx.use('rutis/sessions').open({
       send: m => ws.send(m),
       close: why => ws.close(why.kind === 'rejected' ? 4003 : why.kind === 'replaced' ? 4002 : 1000),
-    })
+    }, { maxMessage: 16 * 1024 * 1024 })
     ws.onmessage = e => near.receive(new Uint8Array(e.data))
     ws.onclose = () => near.end({ kind: 'done' })
     ctx.effect(() => ws.close())
@@ -1436,6 +1439,11 @@ export default definePlugin({
 ```
 
 - 要在 `inject` 里写 `rutis/sessions`；没写时 `open` 失败：`declare rutis/sessions in inject`。名字在 `rutis/` 下，与 rutis 自己的事件一样，好让 `sessions` 留给宿主自己的服务（0.19.2 及以前叫 `sessions`）。
+- `maxMessage` 是这条通道**单条消息**的上限（字节），即 `send` 能收下的最大长度；它不是一次调用或会话的总预算。会话自己的总预算是 `max_transfer`（默认 256 MiB，可用 `RUTIS_MAX_TRANSFER` 设置），两者不能混为一谈。
+- 不写 `maxMessage` 时与以前相同：会话不声明通道上限，超过承载上限的帧仍由承载自己拒绝。写了之后，如果两端都声明了 `chunked`（0.23 的七种实现都声明），超过它的整帧由协议 5 的 `chunk` 帧承载，参数和返回值都一样；两端没有都声明时，超过它的调用按原行为以 `bad-value` 失败，不会发出超过声明上限的消息。
+- `maxMessage` 必须能装下会话自己的握手帧和至少一个 `chunk` 帧（后者按实际 `transfer` 元数据计算）；不足时 `open` 失败，错误码 `bad-argument`，文字说明哪个值不合法。`{}` 或 `null` 与不写相同。
+- Python、Go 等把 `far` 作为记录传来的语言，`options` 是第二个参数（Go 用 `Open(ctx, Far, Options)`，`Options.MaxMessage` 带 `omitempty`，零值表示不声明）；JS 里是 `open(far, { maxMessage })`。
+- 旧调用 `open(far)` 完全不变。
 - 会话挂在调用 `open` 的插件下面：这个插件卸载，它的会话与对面的插件全部卸载。
 - `receive` 在消息进入会话的接收队列后完成；队列 64 条，满了就等，背压由此传回连接。
 - 对面的插件在本端叫 `<对面 id>:<插件>`；要让对面运行一个插件，在 rutis.json 里写行 `<连接行>:<插件>`（例如 `relay:contacts`），对面不在时这一行等待。

@@ -68,6 +68,7 @@ public final class RutisApp: Observable, @unchecked Sendable {
     enum Mode {
         case dial(String, trust: [SecCertificate])
         case listen(String, identity: @Sendable () throws -> sec_identity_t)
+        case link(any RutisLink, maxTransfer: Int?)
     }
 
     /// How a run of the connection ended.
@@ -176,6 +177,23 @@ public final class RutisApp: Observable, @unchecked Sendable {
         }
         self.init(plugins: plugins, configs: configs, mode: .listen(listen, identity: identity), id: id, peer: peer, token: token,
                   project: Bundle.main.bundlePath,
+                  settings: Events.Settings(log: log, shutdownTimeout: shutdownTimeout))
+    }
+
+    /// Connects through the app's own `link`. Admission, credentials,
+    /// certificates and identity stay in the link; `maxTransfer` is the
+    /// session's reassembly/transfer cap, nil reading `RUTIS_MAX_TRANSFER`
+    /// or 256 MiB.
+    public convenience init(plugins: [Rutis.Definition], configs: [String: any Encodable] = [:],
+                            link: any RutisLink, id: String, peer: String? = nil, maxTransfer: Int? = nil,
+                            shutdownTimeout: Double = 10,
+                            log: @escaping @Sendable (String) -> Void = RutisApp.standardError) throws
+    {
+        if let maxTransfer, maxTransfer <= 0 {
+            throw RutisError(name: "Error", message: "maxTransfer must be positive", code: "bad-argument")
+        }
+        self.init(plugins: plugins, configs: configs, mode: .link(link, maxTransfer: maxTransfer), id: id, peer: peer,
+                  token: "", project: Bundle.main.bundlePath,
                   settings: Events.Settings(log: log, shutdownTimeout: shutdownTimeout))
     }
 
@@ -304,6 +322,10 @@ public final class RutisApp: Observable, @unchecked Sendable {
             // here and read by the connection's task.
             let anchors = Immutable(spec.hasPrefix("wss:") ? trust : [])
             body = { [self] in await dial(spec, anchors: anchors, installing, stop: started.stop) }
+        case let .link(link, maxTransfer):
+            body = { [self] in
+                await custom(link, maxTransfer: maxTransfer, installing, stop: started.stop)
+            }
         case let .listen(spec, identity):
             let (events, continuation) = AsyncStream<ListenEvent>.makeStream()
             let bind: @Sendable () throws -> WebSocketListener = { [token] in
@@ -429,6 +451,105 @@ public final class RutisApp: Observable, @unchecked Sendable {
                 await session.end()
             } catch let error as DialError {
                 (failure, reason) = (error.failure, error.reason)
+            } catch {
+                reason = "\(error)"
+            }
+            let wait: Double
+            switch failure {
+            case .incompatible:
+                say("\(Refused(reason: reason))")
+                return .refused(reason)
+            case .authRejected:
+                wait = retry.rejected
+                say("refused: auth-rejected (\(reason)); retrying in \(stateSeconds(wait))")
+            case .retryable:
+                wait = backoff.wait()
+                say("\(lost) (\(reason)); retrying in \(stateSeconds(wait))")
+            }
+            let slept: Bool?? = try? await stop.race { try await Task.sleep(nanoseconds: UInt64(wait * 1e9)); return true }
+            guard slept == .some(.some(true)) else { return .stopped }
+        }
+    }
+
+    /// Connects through the app's own link and stays connected, by the
+    /// rules, until stopped or refused.
+    private func custom(_ link: any RutisLink, maxTransfer: Int?,
+                        _ installing: [(definition: Rutis.Definition, config: Value)],
+                        stop: StopSignal) async -> Ending
+    {
+        let endpoint = Endpoint(local: id, expected: peer, declare: ["runtime"])
+        let retry = Retry()
+        var backoff = Backoff(retry)
+        let address = link.description
+        let implementation = [("name", Rutis.Advanced.implementation), ("version", Rutis.Advanced.sdkVersion)]
+        while true {
+            var failure = DialFailure.retryable
+            var reason = ""
+            var lost = "cannot connect"
+            publish(.connecting)
+            do {
+                guard let channel = try await stop.race({ try await link.connect() }, discard: { $0.close() }) else {
+                    return .stopped
+                }
+                let limit = channel.maxMessage
+                let minimum = max(
+                    helloSize(endpoint: endpoint, implementation: implementation, capabilities: runtimeCapabilities),
+                    chunkMinMessageLimit(transfer: "\(endpoint.local):1"))
+                if limit <= 0 {
+                    channel.close()
+                    say("channel maxMessage must be positive")
+                    return .refused("channel maxMessage must be positive")
+                }
+                if limit < minimum {
+                    channel.close()
+                    let line = "channel maxMessage \(limit) is too small: at least \(minimum) bytes, the session's greeting and one chunk frame"
+                    say(line)
+                    return .refused(line)
+                }
+                let socket = LinkChannel(channel)
+                let started: (Peer, Runtime)
+                do {
+                    started = try Rutis.startSession(channel: socket, project: project, served, endpoint: endpoint,
+                                                     settings: settings, maxMessage: limit, maxTransfer: maxTransfer)
+                } catch {
+                    socket.close()
+                    throw error
+                }
+                let (peer, runtime) = started
+                let session = ControllerSession(peer: peer, runtime: runtime, socket: socket)
+                let late = StopSignal()
+                DispatchQueue.global().asyncAfter(deadline: .now() + retry.handshake) { late.stop() }
+                let greeted = try await stop.race({ () -> Bool in
+                    try await late.race({ await peer.ready(); return true }) ?? false
+                })
+                guard let greeted else { return await Self.stop(session) }
+                if !greeted {
+                    peer.close(ChannelError("the access point did not greet in time"))
+                    socket.close()
+                } else if peer.error == nil {
+                    say("connected to \(address)")
+                    publish(.connected)
+                    install(runtime, installing)
+                    let since = Date()
+                    guard try await stop.race({ await peer.closed(); return true }) != nil else {
+                        return await Self.stop(session)
+                    }
+                    if Date().timeIntervalSince(since) >= retry.stable { backoff.reset() }
+                }
+                await peer.closed()
+                publish(.connecting)
+                let ended = peer.error ?? ChannelError("the host disconnected")
+                (failure, reason, lost) = (sessionFailure(ended, closeCode: 0), "\(ended)", "connection lost")
+                if let refused = session.refused { failure = .incompatible; reason = refused.reason }
+                await session.end()
+            } catch let error as RutisLinkError {
+                switch error {
+                case let .refused(why):
+                    say("refused: \(why); stopping")
+                    return .refused(why)
+                case let .retry(why):
+                    reason = why
+                }
             } catch {
                 reason = "\(error)"
             }

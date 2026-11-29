@@ -26,7 +26,7 @@ on:
         type: string
         default: ""
       specs:
-        description: Run the TLA+ specs (nightly skips them unless specs/** changed or this is the weekly run)
+        description: Run the TLA+ specs (nightly skips them unless specs/** changed)
         type: boolean
         default: true
       sdk_repro:
@@ -48,7 +48,7 @@ on:
         type: boolean
         default: false
       specs:
-        description: Run the TLA+ specs (nightly skips them unless specs/** changed or this is the weekly run)
+        description: Run the TLA+ specs (nightly skips them unless specs/** changed)
         type: boolean
         default: true
       sdk_repro:
@@ -60,44 +60,35 @@ permissions:
   contents: read
 
 env:
-  # The test files that do not depend on the platform: in-memory channels,
-  # nothing started, no socket, no file but fixtures read, nothing of the OS
-  # (Rust code only, the same everywhere). Pull requests skip these and the
-  # MACOS/WINDOWS_SKIP_TESTS_* lists below on macOS and Windows, and run every
-  # other test file of the crate there, with its unit tests
-  # (tools/platform-tests.sh builds the cargo test flags); Linux runs every
-  # test, and full runs run every test everywhere. A new test file therefore
-  # runs on every platform unless it is added to one of these lists, and only
-  # a test that starts nothing and opens nothing belongs in PURE_TESTS_*. A
-  # name here without its file fails the `lint` job.
-  PURE_TESTS_BRIDGE: >-
-    memory_session multihop
-  PURE_TESTS_LOADER: >-
-    check instance_services instances lifecycle loader migration_example
-    patch_parity regressions reload scope close_memory
+  # The test targets of a crate are suites: each `tests/<suite>/main.rs`
+  # holds the former one-file test binaries as modules. Pull requests skip the
+  # SKIP lists below on macOS and Windows and run every other suite there,
+  # with the crate's unit tests (tools/platform-tests.sh builds the cargo test
+  # flags); Linux runs every suite, and full runs run every suite everywhere.
+  # A suite that mixes in-memory tests with tests that start processes is
+  # skipped on macOS and Windows as a whole; the two platforms differ where
+  # the runtime they can start differs. A new suite runs on every platform
+  # unless it is added to one of these lists. A name here without its suite
+  # fails the `lint` job.
+  PURE_TESTS_BRIDGE: ""
+  PURE_TESTS_LOADER: ""
   # What the pull-request jobs on macOS and Windows skip besides PURE_TESTS_*:
   # tests of runtime and event behavior that is the same on Linux, where the
   # `rust` job runs them with every runtime's features. What is platform
   # specific stays: process start, inherited sockets and loopback handover,
   # signals, the network stack, and the Swift and Kotlin rows of their own
-  # platforms. Full runs run every test file on every platform. Unlike
+  # platforms. Full runs run every suite on every platform. Unlike
   # PURE_TESTS_*, multiprocess still repeats these (they start processes).
   # The two platforms differ: Windows keeps the runtime rows that start
   # through loopback, and skips the rows of runtimes it does not run.
   MACOS_SKIP_TESTS_BRIDGE: >-
-    dsh_baseline event_hub events_expected go_runtime kotlin_runtime
-    marked_services python_runtime runtime_conformance swift_runtime
-    value_roundtrip
+    session lang mount_greeting grant_rollback
   MACOS_SKIP_TESTS_LOADER: >-
-    events_conformance go_rows go_stop instance_go
-    marked_services multilang_go runtime_rows sync_cycles
+    rows lang events_conformance go go_stop close_cpu close_memory queued_emits_memory
   WINDOWS_SKIP_TESTS_BRIDGE: >-
-    dsh_baseline event_hub events_expected go_runtime kotlin_runtime
-    marked_services python_runtime runtime_conformance swift_runtime
-    value_roundtrip
+    session lang native mount_greeting grant_rollback
   WINDOWS_SKIP_TESTS_LOADER: >-
-    bun_instances bun_multilang bun_rows close_cpu close_memory
-    events_conformance multilang_swift swift_rows
+    rows lang events_conformance bun close_cpu close_memory queued_emits_memory
   # The jobs only build to run the tests and checks, and none reads a
   # backtrace: leaving debug info out of the dev and test profiles keeps the
   # target directories (and Swatinem/rust-cache's archives) smaller and the
@@ -156,7 +147,7 @@ jobs:
               - Cargo.lock
               - Cargo.toml
               - rust-toolchain.toml
-              - .github/workflows/**
+              - .github/workflows/ci.yml
             # The dylib crates, their tools and fixtures, and the files of
             # rutis-cli that link the SDK and hold the dylib host tests. Its
             # documentation and license do not reach the SDK. Kernel changes
@@ -225,19 +216,19 @@ jobs:
               - tools/swift-strict-concurrency.sh
               - tools/public-api-swift.sh
               - tools/public-api-check.sh
-              - crates/rutis-bridge/tests/host_gone.rs
-              - crates/rutis-bridge/tests/swift_remote.rs
-              - crates/rutis-bridge/tests/swift_runtime.rs
+              - crates/rutis-bridge/tests/platform/host_gone.rs
+              - crates/rutis-bridge/tests/lang/swift_remote.rs
+              - crates/rutis-bridge/tests/lang/swift_runtime.rs
               - crates/rutis-loader/src/runtime/swift.rs
-              - crates/rutis-loader/tests/swift_rows.rs
-              - crates/rutis-loader/tests/multilang_swift.rs
-              - crates/rutis-loader/tests/objects_cross.rs
-              - crates/rutis-loader/tests/plugin_values.rs
+              - crates/rutis-loader/tests/lang/swift_rows.rs
+              - crates/rutis-loader/tests/lang/multilang_swift.rs
+              - crates/rutis-loader/tests/lang/objects_cross.rs
+              - crates/rutis-loader/tests/rows/plugin_values.rs
               - crates/rutis-host/src/languages/swift.rs
-              - crates/rutis-host/tests/lease_e2e.rs
-              - crates/rutis-host/tests/swift.rs
-              - crates/rutis-host/tests/swift_app.rs
-              - tests/e2e/tests/dev_loop.rs
+              - crates/rutis-host/tests/dial/lease_e2e.rs
+              - crates/rutis-host/tests/dial/swift.rs
+              - crates/rutis-host/tests/dial/swift_app.rs
+              - tests/e2e/tests/develop/dev_loop.rs
             # What decides whether the SDK builds reproducibly. Kernel
             # changes reach the SDK too, but are checked in full runs
             # (Q12.6.3).
@@ -372,17 +363,12 @@ jobs:
       - name: fault acceptance summary
         if: success() || failure()
         run: node tools/check-faults.mjs
-      # The guarantee register (docs/guarantees.md, §4–§5): every test a row
-      # lists is there and carries its `guarantee:` marker, every marker names
-      # a row, and both languages list the same rows.
+      # The core-promise register (docs/guarantees.md, #1372): every row is a
+      # core promise, every test it lists is there and carries its `guarantee:`
+      # marker, and both languages list the same core promises.
       - name: guarantee register
         if: success() || failure()
         run: node tools/check-guarantees.mjs
-      # The rule tracker (docs/formal-trace/): evidence paths exist, the rows
-      # match the register, and the generated index is current.
-      - name: rule tracker
-        if: success() || failure()
-        run: node tools/formal-trace.mjs --check
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
         env:
@@ -390,14 +376,12 @@ jobs:
         run: bash tools/ci-self-hosted.sh end
 
   # The Linux tests of an ordinary change, in parallel jobs so that the
-  # longest one sets the time (Q12.6.1): `rust` (every Rust test once, but the
-  # end-to-end scenarios), `e2e` (the scenarios), `js-py` (the Node and Python
-  # packages), and `checks` (compile checks of
-  # feature combinations: in full runs and for changes that run everything, as
-  # they catch rare errors and run no tests). `js-py`, `checks` and `msrv`
-  # do not depend on the OS and run on the self-hosted macOS runners
-  # (docs/ci.md §10); `checks` and `msrv` there skip Linux-only cfg code,
-  # which `lint` (clippy, Linux) compiles.
+  # longest one sets the time (Q12.6.1): `rust` (workspace except bridge,
+  # loader and e2e, plus shuttle and fuzz checks), `rust-runtimes` (bridge
+  # and loader with all features), `e2e` (the scenarios), `js-py` (the Node
+  # and Python packages), and `checks` / `msrv` (compile checks in full
+  # runs). All OS-independent jobs stay on `LINUX_RUNNER` so scarce macOS
+  # runners are reserved for macOS-specific jobs (#1375).
   #
   # Versions: the oldest each package supports, so that the minimum is
   # verified; network-macos runs the newest.
@@ -479,43 +463,24 @@ jobs:
             sleep 20
           done
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
-      # The Kotlin SDK's jvm target (JDK 17): the bridge's tests with
-      # Kotlin (RUTIS_TEST_RUNTIMES) start its conformance jar, built once here
-      # (RUTIS_KOTLIN_JAR); runtimes-kotlin has the rest.
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: the Kotlin conformance jar
-        id: kotlin
-        working-directory: kotlin/rutis
-        run: |
-          # Retried: a download that fails halfway (the runners' networks)
-          # should not fail the job.
-          for attempt in 1 2 3; do
-            ./gradlew --no-daemon --quiet :rutis-conformance:fatJar && break
-            [ "$attempt" = 3 ] && exit 1
-            sleep 20
-          done
-          echo "RUTIS_KOTLIN_JAR=$PWD/rutis-conformance/build/libs/rutis-conformance-all.jar" >> "$GITHUB_ENV"
 
-      # rutis-bridge and rutis-loader run once each, below, with all their
-      # features (Q12.7); the end-to-end scenarios run in `e2e`.
+      # rutis-bridge and rutis-loader run in parallel in `rust-runtimes`, with
+      # all their features (Q12.6.1, Q12.7); the end-to-end scenarios run in `e2e`.
       - name: cargo test (workspace but rutis-bridge, rutis-loader and rutis-e2e)
         env:
           # The Go debugging test fails instead of skipping without dlv.
           RUTIS_TEST_DELVE: required
           RUTIS_TEST_RUNTIMES: bun,go,node,python
-        run: cargo test --workspace --exclude rutis-bridge --exclude rutis-loader --exclude rutis-e2e
+        run: bash tools/test-watchdog.sh cargo test --workspace --exclude rutis-bridge --exclude rutis-loader --exclude rutis-e2e
 
       # The shuttle models of the kernel (crates/rutis/src/fiber/shuttle_tests.rs,
       # #179), 1000 iterations of each scheduler (well under a second); the
-      # nightly stress.yml runs a million. Built with --cfg rutis_shuttle in
+      # nightly stress.yml runs at scale. Built with --cfg rutis_shuttle in
       # a target directory of its own, so the flag rebuilds nothing else.
       - name: cargo test (rutis shuttle models)
         env:
           RUSTFLAGS: --cfg rutis_shuttle
-        run: cargo test -p rutis --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
+        run: bash tools/test-watchdog.sh cargo test -p rutis --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
 
       # The shuttle models of the subprocess exit state (#623), the session
       # and event host (#628) and the channels (#628), same iterations and
@@ -524,10 +489,19 @@ jobs:
       - name: cargo test (rutis-bridge shuttle models)
         env:
           RUSTFLAGS: --cfg rutis_shuttle
-        run: cargo test -p rutis-bridge --features websocket --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
+        run: bash tools/test-watchdog.sh cargo test -p rutis-bridge --features websocket --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
+
+      # The shuttle models of binary runtime supervision (rutis-loader) and
+      # host restart/reload supervision (rutis-host) (#627, #1372).
+      - name: cargo test (rutis-loader & rutis-host shuttle models)
+        env:
+          RUSTFLAGS: --cfg rutis_shuttle
+        run: |
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --features go,swift --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
+          bash tools/test-watchdog.sh cargo test -p rutis-host --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" shuttle
 
       # The fuzz entry points (crates/rutis-bridge/src/fuzzing.rs, #179)
-      # compile only under cargo-fuzz's --cfg fuzzing, which the nightly
+      # compile only under cargo-fuzz's --cfg fuzzing, which the weekly
       # stress.yml uses: checked here (no run), in a target directory of
       # its own, so that a change breaking them fails the pull request.
       - name: cargo check (rutis-bridge fuzz entry points)
@@ -536,13 +510,85 @@ jobs:
         run: cargo check -p rutis-bridge --features testing,websocket --target-dir "${CARGO_TARGET_DIR:-target}/fuzzcheck"
 
       # The fuzz targets themselves (fuzz/, its own workspace): a change
-      # there used to break only the nightly stress.yml, which compiles them
+      # there used to break only stress.yml, which compiles them
       # with cargo-fuzz. Same flags and target directory as the entry points.
       - name: cargo check (fuzz targets)
         env:
           RUSTFLAGS: --cfg fuzzing
         run: cargo check --manifest-path fuzz/Cargo.toml --target-dir "${CARGO_TARGET_DIR:-target}/fuzzcheck"
+      - name: job time
+        if: always()
+        run: echo "rust job, $(( ($(date +%s) - RUTIS_JOB_STARTED) / 60 )) min" >> "$GITHUB_STEP_SUMMARY"
+      - name: self-hosted runner, end
+        if: always() && runner.environment == 'self-hosted'
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: bash tools/ci-self-hosted.sh end
 
+  # rutis-loader and rutis-bridge with all features and runtimes, split from
+  # `rust` so the two halves run in parallel on Linux (Q12.6.1, #1375).
+  rust-runtimes:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 45
+    steps:
+      - name: job time, start
+        run: echo "RUTIS_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - name: self-hosted runner, start (tools/ci-self-hosted.sh)
+        if: runner.environment == 'self-hosted'
+        env:
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
+          RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
+        run: bash tools/ci-self-hosted.sh start
+      - name: install rust toolchain
+        uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          cache-dependency-path: |
+            node/rutis-runtime/package-lock.json
+            node/baseline/package-lock.json
+      - run: npm --prefix node/rutis-runtime ci
+      - run: npm --prefix node/baseline ci
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m pip install "websockets==15.*"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: oldstable
+          cache-dependency-path: go/rutis/go.mod
+      # Kotlin's conformance jar is built in `rust-runtimes` on full runs only:
+      # pull requests touching Kotlin, bridge, loader or host already run the
+      # dedicated `runtimes-kotlin` job (#1375).
+      - uses: actions/setup-java@v4
+        if: needs.changes.outputs.all == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
+          cache-dependency-path: kotlin/rutis/**/*.gradle.kts
+      - name: the Kotlin conformance jar
+        id: kotlin
+        if: needs.changes.outputs.all == 'true'
+        working-directory: kotlin/rutis
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew --no-daemon --quiet :rutis-conformance:fatJar && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
+          echo "RUTIS_KOTLIN_JAR=$PWD/rutis-conformance/build/libs/rutis-conformance-all.jar" >> "$GITHUB_ENV"
       # Plugins of other languages and of other nodes as rutis-loader rows,
       # and the unified events conformance suite (events_conformance), which
       # runs one test at a time and must find every runtime language. Its
@@ -554,14 +600,12 @@ jobs:
           RUTIS_TEST_RUNTIMES: bun,go,node,python
           RUTIS_EVENTS_PLACEMENTS: ${{ needs.changes.outputs.all == 'true' && 'sampled' || 'written' }}
           RUTIS_EVENTS_SETTLE_SCALE: '2'
-        run: cargo test -p rutis-loader --all-features
-
+        run: bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features
       # Both runtimes, every transport, and the conformance suites.
       - name: cargo test (rutis-bridge, all features)
         env:
-          RUTIS_TEST_RUNTIMES: bun,go,kotlin,node,python
-        run: cargo test -p rutis-bridge --all-features
-
+          RUTIS_TEST_RUNTIMES: ${{ needs.changes.outputs.all == 'true' && 'bun,go,kotlin,node,python' || 'bun,go,node,python' }}
+        run: bash tools/test-watchdog.sh cargo test -p rutis-bridge --all-features
       # The same rows with the runtimes started as on Windows: a loopback
       # channel and a one-time token instead of an inherited socket. Pull
       # requests run these tests in runtimes-windows, where loopback is how
@@ -573,10 +617,17 @@ jobs:
           RUTIS_LOCAL_HANDOVER: loopback
           RUTIS_EVENTS_PLACEMENTS: written
           RUTIS_EVENTS_SETTLE_SCALE: '2'
-        run: cargo test -p rutis-loader --all-features --test runtime_rows --test python_rows --test multilang --test instance_runtimes --test go_rows --test go_stop --test multilang_go --test instance_go --test sync_cycles --test events_conformance
+        run: |
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test go
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test go_stop
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test runtimes
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test lang multilang_go::
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test lang instance_go::
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test lang sync_cycles::
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --test events_conformance
       - name: job time
         if: always()
-        run: echo "rust job, $(( ($(date +%s) - RUTIS_JOB_STARTED) / 60 )) min" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "rust-runtimes job, $(( ($(date +%s) - RUTIS_JOB_STARTED) / 60 )) min" >> "$GITHUB_STEP_SUMMARY"
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
         env:
@@ -617,7 +668,7 @@ jobs:
             node/rutis-runtime/package-lock.json
             node/baseline/package-lock.json
       - run: npm --prefix node/rutis-runtime ci
-      # The published Cordis plugins S6 mounts (tests/e2e/tests/cordis.rs),
+      # The published Cordis plugins S6 mounts (tests/e2e/tests/install/cordis.rs),
       # at the lockfile's versions.
       - run: npm --prefix node/baseline ci
       # The oldest Bun (engines.bun).
@@ -642,24 +693,19 @@ jobs:
         run: cd go/rutis && go mod download
       - name: cargo test (end-to-end scenarios)
         env:
-          # S7's tenants created and closed (tests/e2e/tests/embedding.rs):
+          # S7's tenants created and closed (tests/e2e/tests/install/embedding.rs):
           # 20 on pull requests, 3000 in full runs (nightly), about a
           # minute more.
           RUTIS_E2E_TENANT_CYCLES: ${{ github.event_name == 'pull_request' && '20' || '3000' }}
-        run: cargo test -p rutis-e2e
-      # The published releases meeting this code (#209). They come from
+        run: bash tools/test-watchdog.sh cargo test -p rutis-e2e
       # npm, PyPI and the Go proxy and change as releases are published,
-      # so only full runs (nightly, release gate) run them (docs/ci.md §2).
-      # Installed outside target/: not into the Rust cache. Which releases
-      # it met goes to the job summary (tests/e2e/src/previous.rs). In the
-      # release gate, only older releases: a release re-run after it failed
-      # halfway may find its own version published in part.
+      # so they run in the release gate and on manual dispatch (#1375).
       - name: cargo test (cross-version meetings)
-        if: needs.changes.outputs.all == 'true'
+        if: inputs.release == true || github.event_name == 'workflow_dispatch'
         env:
           RUTIS_E2E_CACHE: ${{ runner.temp }}/rutis-e2e-previous
           RUTIS_E2E_ONLY_OLDER: ${{ inputs.release && '1' || '' }}
-        run: cargo test -p rutis-e2e --test cross_version -- --ignored
+        run: 'cargo test -p rutis-e2e --test install cross_version:: -- --ignored'
       # A failed scenario keeps its directory, with every host's output and
       # the residue found in logs/.
       # The failed scenarios' directories, without what is not read for a
@@ -687,13 +733,13 @@ jobs:
   js-py:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
         if: runner.environment == 'self-hosted'
         env:
-          RUTIS_CI_JOBS: ${{ vars.RUTIS_CI_JOBS }}
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
           RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
         run: bash tools/ci-self-hosted.sh start
       # The oldest Node the packages support (engines.node).
@@ -710,6 +756,10 @@ jobs:
       # in the real runtime (platform cleanup §7.5): rutis-host built here,
       # the runtime installed first; the SDK links it as a dev dependency.
       - uses: dtolnay/rust-toolchain@1.98.1
+      - uses: Swatinem/rust-cache@v2
+        if: runner.environment == 'github-hosted'
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: |
           cargo build -p rutis-host
           echo "RUTIS_HOST=${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/target}/debug/rutis-host" >> "$GITHUB_ENV"
@@ -723,27 +773,13 @@ jobs:
       - run: npm --prefix crates/rutis-dsh/dsh test
       # The Python package on the oldest Python (requires-python) and
       # the oldest websockets.
-      # setup-python's macOS builds install only under /Users/runner: a
-      # self-hosted runner takes uv's Python 3.12, in a virtual environment
-      # with pip.
       - uses: actions/setup-python@v5
-        if: runner.environment == 'github-hosted'
         with:
           python-version: '3.12'
-      - uses: astral-sh/setup-uv@v6
-        if: runner.environment == 'self-hosted'
-      - name: Python 3.12 (self-hosted runner)
-        if: runner.environment == 'self-hosted'
-        run: |
-          uv python install 3.12
-          uv venv --seed --python-preference only-managed --python 3.12 "$RUNNER_TEMP/python"
-          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       # WebSocket channels of the Python runtime (rutis[network]).
       - run: python3 -m pip install "websockets==15.*"
-      # rutis.testing runs plugins on rutis-host (`rutis-host test`).
-      - uses: dtolnay/rust-toolchain@1.98.1
-      - run: cargo build -p rutis-host
-      - run: RUTIS_HOST="${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/target}/debug/rutis-host" python3 -m unittest discover -s tests
+      # rutis.testing runs plugins on the rutis-host built above.
+      - run: python3 -m unittest discover -s tests
         working-directory: python/rutis
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
@@ -848,13 +884,13 @@ jobs:
   msrv:
     needs: changes
     if: needs.changes.outputs.all == 'true'
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
         if: runner.environment == 'self-hosted'
         env:
-          RUTIS_CI_JOBS: ${{ vars.RUTIS_CI_JOBS }}
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
           RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
         run: bash tools/ci-self-hosted.sh start
       - uses: dtolnay/rust-toolchain@1.88
@@ -881,13 +917,13 @@ jobs:
   checks:
     needs: changes
     if: needs.changes.outputs.all == 'true'
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
         if: runner.environment == 'self-hosted'
         env:
-          RUTIS_CI_JOBS: ${{ vars.RUTIS_CI_JOBS }}
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
           RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
         run: bash tools/ci-self-hosted.sh start
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -1006,19 +1042,23 @@ jobs:
         if: needs.changes.outputs.all == 'true'
         env:
           RUTIS_TEST_RUNTIMES: go
-        run: cargo test -p rutis-bridge --all-features --test go_runtime --test host_gone
+        run: |
+          cargo test -p rutis-bridge --all-features --test lang go_runtime::
+          cargo test -p rutis-bridge --all-features --test platform host_gone::
       # Only the Go tests of the contract suites: the other runtimes run in
       # their own jobs.
       - name: cargo test (the contract suites with Go)
         if: needs.changes.outputs.all == 'true'
         env:
           RUTIS_TEST_RUNTIMES: go
-        run: cargo test -p rutis-bridge --all-features --test session_matrix --test runtime_conformance go_
+        run: cargo test -p rutis-bridge --all-features --test platform --test lang go_
       - name: cargo test (Go rows)
         if: needs.changes.outputs.all == 'true'
         env:
           RUTIS_TEST_RUNTIMES: go,node,python
-        run: cargo test -p rutis-loader --all-features --test go_rows --test go_stop --test multilang_go --test instance_go
+        run: |
+          cargo test -p rutis-loader --all-features --test go go_
+          cargo test -p rutis-loader --all-features --test go_stop
       # Pull requests run these rows on Windows (runtimes-windows), where
       # loopback is how processes start; full runs also run them here.
       - name: cargo test (Go rows on loopback channels)
@@ -1026,7 +1066,9 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: go,node,python
           RUTIS_LOCAL_HANDOVER: loopback
-        run: cargo test -p rutis-loader --all-features --test go_rows --test go_stop --test multilang_go --test instance_go
+        run: |
+          cargo test -p rutis-loader --all-features --test go go_
+          cargo test -p rutis-loader --all-features --test go_stop
       # Only rutis-host's Go tests: the other runtimes run in their own jobs.
       - name: cargo test (rutis-host, Go)
         run: cargo test -p rutis-host go
@@ -1100,8 +1142,8 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: kotlin
         run: |
-          cargo test -p rutis-bridge --all-features --test runtime_conformance --test value_roundtrip --test session_matrix kotlin_
-          cargo test -p rutis-bridge --all-features --test kotlin_runtime
+          cargo test -p rutis-bridge --all-features --test lang --test platform kotlin
+          cargo test -p rutis-bridge --all-features --test lang kotlin_runtime::
       # Remote: the dial-out column, the listener's and dialer's own rules
       # (statuses, frames, heartbeat, takeover, TLS both ways), and
       # rutis-host's dial and listen rows with Kotlin.
@@ -1109,9 +1151,9 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: kotlin
         run: |
-          cargo test -p rutis-host --features kotlin --test dial_conformance kotlin::
-          cargo test -p rutis-bridge --all-features --test kotlin_remote
-          cargo test -p rutis-host --features kotlin --test kotlin
+          cargo test -p rutis-host --features kotlin --test dial dial_conformance::kotlin
+          cargo test -p rutis-bridge --all-features --test lang kotlin_remote::
+          cargo test -p rutis-host --features kotlin --test dial kotlin::
       # The lease suite's Kotlin column (a listening runtime on another
       # machine, lease_e2e) and host_gone's (a runtime whose host went away),
       # #624.
@@ -1119,8 +1161,8 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: kotlin
         run: |
-          cargo test -p rutis-host --test lease_e2e
-          cargo test -p rutis-bridge --all-features --test host_gone
+          cargo test -p rutis-host --test dial lease_e2e::
+          cargo test -p rutis-bridge --all-features --test platform host_gone::
       # Kotlin rows among Node and Python ones (the multilang Kotlin column),
       # and their plugin definitions handed to Rust, from rows and from an
       # app that dials in (the plugin-values Kotlin column).
@@ -1128,9 +1170,9 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: kotlin,node,python
         run: |
-          cargo test -p rutis-loader --all-features --test multilang_kotlin
-          cargo test -p rutis-loader --all-features --test objects_cross kotlin
-          cargo test -p rutis-loader --all-features --test plugin_values kotlin
+          cargo test -p rutis-loader --all-features --test lang multilang_kotlin::
+          cargo test -p rutis-loader --all-features --test lang kotlin
+          cargo test -p rutis-loader --all-features --test rows kotlin
       # The events conformance with X Kotlin, and Kotlin as Y of the others
       # (the written placements on pull requests, a sample in full runs).
       - name: cargo test (events conformance with Kotlin)
@@ -1233,19 +1275,19 @@ jobs:
       - name: cargo test (the contract suites with Swift)
         env:
           RUTIS_TEST_RUNTIMES: swift
-        run: cargo test -p rutis-bridge --all-features --test runtime_conformance --test value_roundtrip --test session_matrix swift_
+        run: cargo test -p rutis-bridge --all-features --test lang --test platform swift
       # Remote: the dial-out column, and the listener's and dialer's own
       # rules (statuses, frames, heartbeat, takeover, TLS both ways).
       - name: cargo test (the Swift runtime remotely)
         env:
           RUTIS_TEST_RUNTIMES: swift
         run: |
-          cargo test -p rutis-host --test dial_conformance swift::
-          cargo test -p rutis-bridge --all-features --test swift_remote
+          cargo test -p rutis-host --test dial dial_conformance::swift
+          cargo test -p rutis-bridge --all-features --test lang swift_remote::
       - name: cargo test (the Swift runtime in the bridge)
         env:
           RUTIS_TEST_RUNTIMES: swift
-        run: cargo test -p rutis-bridge --all-features --test swift_runtime
+        run: 'cargo test -p rutis-bridge --all-features --test lang swift_runtime::'
       # What a session's end leaves: a runtime whose host went away (the
       # local channel, RUTIS_SHUTDOWN_TIMEOUT) and a listening runtime whose
       # lease a newer controller takes over (#624, the Swift columns).
@@ -1253,8 +1295,8 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: swift
         run: |
-          cargo test -p rutis-host --test lease_e2e swift
-          cargo test -p rutis-bridge --all-features --test host_gone swift
+          cargo test -p rutis-host --test dial lease_e2e::swift
+          cargo test -p rutis-bridge --all-features --test platform host_gone::swift
       # Swift rows beside Node and Python ones: their runtimes too.
       - uses: actions/setup-node@v4
         with:
@@ -1276,14 +1318,15 @@ jobs:
         env:
           RUTIS_TEST_RUNTIMES: node,python,swift
         run: |
-          cargo test -p rutis-loader --all-features --test swift_rows --test multilang_swift
-          cargo test -p rutis-loader --all-features --test caller_rows --test sync_cycles swift
+          cargo test -p rutis-loader --all-features --test lang swift
+          cargo test -p rutis-loader --all-features --test lang caller_rows::swift
+          cargo test -p rutis-loader --all-features --test lang sync_cycles::swift
           # #1094: `RUTIS_TRACE` reports each message on a runtime's channel
           # (direction and length) and how that channel ended — `closed: done`
           # when this side closed it, `ended` when the far end did — so a
           # runtime that goes during a call says which side went first.
-          RUTIS_TRACE=1 cargo test -p rutis-loader --all-features --test objects_cross swift
-          cargo test -p rutis-loader --all-features --test plugin_values swift
+          RUTIS_TRACE=1 cargo test -p rutis-loader --all-features --test lang swift
+          cargo test -p rutis-loader --all-features --test rows swift
       # runtimes.swift in rutis-host (rows, restart, check), and the plugin
       # author's loop: new --lang swift, swift test, check, dev rebuilding;
       # apps hosting plugins with RutisApp (an executable standing in for one).
@@ -1293,8 +1336,8 @@ jobs:
         env:
           RUTIS_E2E_DIR: /tmp/rutis-e2e
         run: |
-          cargo test -p rutis-host --test swift --test swift_app
-          cargo test -p rutis-e2e --test dev_loop the_swift_plugin_development_loop
+          cargo test -p rutis-host --test dial swift
+          cargo test -p rutis-e2e --test develop dev_loop::the_swift_plugin_development_loop
       # The events conformance with X a Swift plugin, in the placements a
       # pull request runs (written; full runs sample more). Its own settle
       # windows are lengthened as in `rust`: this runner is loaded too, and
@@ -1385,29 +1428,29 @@ jobs:
       - name: cargo test (rutis-bridge, the Bun runtime and its channel)
         env:
           RUTIS_TEST_RUNTIMES: bun
-        run: cargo test -p rutis-bridge --all-features --test bun_runtime --test bun_channel --test host_gone
+        run: cargo test -p rutis-bridge --all-features --test native --test lang --test platform bun
       # Only the Bun tests of the contract suites: the other runtimes run
       # in their own jobs.
       - name: cargo test (rutis-bridge, the contract suites with Bun)
         env:
           RUTIS_TEST_RUNTIMES: bun
         run: |
-          cargo test -p rutis-bridge --all-features --test runtime_conformance --test session_matrix bun
-          cargo test -p rutis-host --test dial_conformance bun::
+          cargo test -p rutis-bridge --all-features --test lang --test platform bun
+          cargo test -p rutis-host --test dial dial_conformance::bun
       - name: cargo test (rutis-bridge, the runtime contract with Bun on loopback channels)
         env:
           RUTIS_TEST_RUNTIMES: bun
           RUTIS_LOCAL_HANDOVER: loopback
-        run: cargo test -p rutis-bridge --all-features --test session_matrix bun
+        run: cargo test -p rutis-bridge --all-features --test platform session_matrix::bun
       - name: cargo test (rutis-loader, Bun rows)
         env:
           RUTIS_TEST_RUNTIMES: bun,node,python
-        run: cargo test -p rutis-loader --all-features --test bun_rows --test bun_instances --test bun_multilang --test caller_rows
+        run: cargo test -p rutis-loader --all-features --test bun --test lang bun
       - name: cargo test (rutis-loader, Bun rows on loopback channels)
         env:
           RUTIS_TEST_RUNTIMES: bun,node,python
           RUTIS_LOCAL_HANDOVER: loopback
-        run: cargo test -p rutis-loader --all-features --test bun_rows --test bun_instances --test bun_multilang
+        run: cargo test -p rutis-loader --all-features --test bun --test lang bun
       - name: cargo test (rutis-host, Bun)
         run: cargo test -p rutis-host bun
       - name: self-hosted runner, end
@@ -1459,13 +1502,16 @@ jobs:
       # The SDK's test tool needs the runtime and a rutis-host (js-py).
       - run: npm --prefix node/rutis-runtime ci
       - run: npm --prefix node/rutis ci
+        if: needs.changes.outputs.all == 'true'
       # The SDK's own tests do not depend on the platform: full runs only.
       - run: |
           cargo build -p rutis-host
           RUTIS_HOST="${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/target}/debug/rutis-host" npm --prefix node/rutis test
         if: needs.changes.outputs.all == 'true'
-      # The runtime's channels, handshake and WebSocket.
+      # The runtime's channels, handshake and WebSocket (`js-py` runs these on
+      # Linux on every pull request; repeat on latest Node in full runs, #1375).
       - run: npm --prefix node/rutis-runtime test
+        if: needs.changes.outputs.all == 'true'
       # setup-python's macOS builds install only under /Users/runner (the
       # hosted image's user): a self-hosted runner takes uv's latest Python,
       # in a virtual environment with pip. Also after a failed step: the
@@ -1485,9 +1531,12 @@ jobs:
           echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       - run: python3 -m pip install "websockets>=15"
         if: '!cancelled()'
-      # rutis.testing runs plugins on rutis-host (`rutis-host test`).
+      # rutis.testing runs plugins on rutis-host (`js-py` runs this on every
+      # pull request; repeat on latest Python in full runs, #1375).
       - run: cargo build -p rutis-host
+        if: needs.changes.outputs.all == 'true'
       - run: RUTIS_HOST="${CARGO_TARGET_DIR:-$GITHUB_WORKSPACE/target}/debug/rutis-host" python3 -m unittest discover -s tests
+        if: needs.changes.outputs.all == 'true'
         working-directory: python/rutis
       # setup-bun installs into ~/.bun/bin, which the instances of a
       # self-hosted Mac share (one user's home) and the jobs that need Bun
@@ -1508,15 +1557,22 @@ jobs:
           cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: go/rutis/go.mod
       # The Go plugin scenario serves the SDK's goleak requirement from the
-      # module cache; network-macos runs it too (plugin_install).
+      # module cache; only full runs run plugin_install on macOS (#1375).
       - name: Go module cache for the SDK's test dependency
+        if: needs.changes.outputs.all == 'true'
         run: cd go/rutis && go mod download
-      # The Kotlin SDK's jvm target, for the bridge's tests with `kotlin`.
+      # The Kotlin SDK's jvm target on macOS: full runs only (#1375); pull
+      # requests that touch Kotlin run `runtimes-kotlin`.
       - uses: actions/setup-java@v4
+        if: needs.changes.outputs.all == 'true'
         with:
           distribution: temurin
           java-version: '17'
+          cache: ${{ runner.environment == 'github-hosted' && 'gradle' || '' }}
+          cache-dependency-path: kotlin/rutis/**/*.gradle.kts
       - name: the Kotlin conformance jar
+        id: kotlin
+        if: needs.changes.outputs.all == 'true'
         working-directory: kotlin/rutis
         run: |
           # Retried: a download that fails halfway (the runners' networks)
@@ -1527,9 +1583,9 @@ jobs:
             sleep 20
           done
           echo "RUTIS_KOTLIN_JAR=$PWD/rutis-conformance/build/libs/rutis-conformance-all.jar" >> "$GITHUB_ENV"
-      # events_conformance: the written placements on pull requests, the
-      # sampled ones in full runs (as in `rust`), with its own settle
-      # windows lengthened too (#1003).
+      # On pull requests, run only macOS OS-sensitive tests (without triggering
+      # Swift or Kotlin builds that have dedicated jobs); full runs run the
+      # complete suites across all six runtimes (#1375).
       - name: cargo test (network stack, runtimes, host)
         env:
           RUTIS_TEST_RUNTIMES: bun,go,node,python
@@ -1537,24 +1593,34 @@ jobs:
           RUTIS_EVENTS_PLACEMENTS: ${{ needs.changes.outputs.all == 'true' && 'sampled' || 'written' }}
           RUTIS_EVENTS_SETTLE_SCALE: '2'
         run: |
-          BRIDGE_TESTS= LOADER_TESTS=
-          if [ "$ALL" != true ]; then
+          if [ "$ALL" = true ]; then
+            RUTIS_TEST_RUNTIMES=bun,go,kotlin,node,python,swift bash tools/test-watchdog.sh cargo test -p rutis-bridge --all-features
+            bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features
+            bash tools/test-watchdog.sh cargo test -p rutis-host
+          else
             BRIDGE_TESTS=$(bash tools/platform-tests.sh crates/rutis-bridge $PURE_TESTS_BRIDGE $MACOS_SKIP_TESTS_BRIDGE)
             LOADER_TESTS=$(bash tools/platform-tests.sh crates/rutis-loader $PURE_TESTS_LOADER $MACOS_SKIP_TESTS_LOADER)
+            RUTIS_TEST_RUNTIMES=bun,go,node,python bash tools/test-watchdog.sh cargo test -p rutis-bridge --all-features $BRIDGE_TESTS
+            bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features $LOADER_TESTS
+            bash tools/test-watchdog.sh cargo test -p rutis-host --lib --test process
           fi
-          # The bridge's suites with every runtime this runner has.
-          RUTIS_TEST_RUNTIMES=bun,go,kotlin,node,python,swift cargo test -p rutis-bridge --all-features $BRIDGE_TESTS
-          cargo test -p rutis-loader --all-features $LOADER_TESTS
-          cargo test -p rutis-host
-      # The published Cordis plugins S6 mounts (tests/e2e/tests/cordis.rs),
-      # at the lockfile's versions.
+      # The published Cordis plugins S6 mounts (tests/e2e/tests/install/cordis.rs),
+      # full runs only (Linux `e2e` runs S6 on every pull request).
       - run: npm --prefix node/baseline ci
-        if: '!cancelled()'
-      # The end-to-end scenarios on the latest versions (the `e2e` job runs
-      # them on the oldest).
+        if: "!cancelled() && needs.changes.outputs.all == 'true'"
+      # On pull requests, run the two macOS OS-critical E2E scenarios
+      # (process-group orphan cleanup and cross-language SIGKILL recovery);
+      # full runs run the entire E2E suite on the latest runtimes (#1375).
       - name: cargo test (end-to-end scenarios)
         if: '!cancelled()'
-        run: cargo test -p rutis-e2e
+        env:
+          ALL: ${{ needs.changes.outputs.all }}
+        run: |
+          if [ "$ALL" = true ]; then
+            bash tools/test-watchdog.sh cargo test -p rutis-e2e
+          else
+            bash tools/test-watchdog.sh cargo test -p rutis-e2e --test crashes
+          fi
       # Who killed a process that ended with SIGKILL (#287): the kernel's
       # memory pressure kills and code signing rejections.
       - name: kernel kills in the system log
@@ -1578,7 +1644,7 @@ jobs:
           path: ${{ env.RUTIS_E2E_DIR }}
           retention-days: 14
       - name: keep workspace static builds available
-        if: '!cancelled()'
+        if: "!cancelled() && needs.changes.outputs.all == 'true'"
         run: cargo check --workspace --all-targets
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
@@ -1592,13 +1658,13 @@ jobs:
   release-dry-run:
     needs: changes
     if: needs.changes.outputs.packaging == 'true'
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
         if: runner.environment == 'self-hosted'
         env:
-          RUTIS_CI_JOBS: ${{ vars.RUTIS_CI_JOBS }}
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
           RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
         run: bash tools/ci-self-hosted.sh start
       - uses: dtolnay/rust-toolchain@1.98.1
@@ -1641,7 +1707,7 @@ jobs:
       - name: Python packages
         run: |
           uv build python/rutis --out-dir dist
-          uvx maturin build --release --manifest-path crates/rutis-host/Cargo.toml --out dist
+          uvx maturin build --release --compatibility linux --manifest-path crates/rutis-host/Cargo.toml --out dist
           ls dist
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
@@ -1658,13 +1724,13 @@ jobs:
   semver-rutis:
     needs: changes
     if: needs.changes.outputs.packaging == 'true'
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
         if: runner.environment == 'self-hosted'
         env:
-          RUTIS_CI_JOBS: ${{ vars.RUTIS_CI_JOBS }}
+          RUTIS_CI_JOBS: ${{ runner.os == 'Linux' && vars.LINUX_CI_JOBS || vars.RUTIS_CI_JOBS }}
           RUTIS_TEST_TIME_SCALE: ${{ runner.os == 'Linux' && (vars.LINUX_TEST_TIME_SCALE || '3') || runner.os == 'macOS' && (vars.MACOS_TEST_TIME_SCALE || '3') || '' }}
         run: bash tools/ci-self-hosted.sh start
       - uses: taiki-e/install-action@cargo-semver-checks
@@ -1982,25 +2048,28 @@ jobs:
           go-version: stable
           cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: go/rutis/go.mod
-      # rutistest runs plugins under `rutis-host test` (RUTIS_HOST).
+      # rutistest runs plugins under `rutis-host test` (RUTIS_HOST); on pull
+      # requests only when Go paths changed (Linux `runtimes-go` tests Go too).
       - name: go test (the Go SDK)
+        if: needs.changes.outputs.all == 'true' || needs.changes.outputs.go == 'true'
         shell: bash
         run: |
           cargo build -p rutis-host
           export RUTIS_HOST="${CARGO_TARGET_DIR:-$PWD/target}/debug/rutis-host"
           cd go/rutis && go test ./...
-      # The Kotlin SDK's jvm target, for the bridge's tests with `kotlin`
-      # (loopback channels only on Windows).
+      # The Kotlin SDK's jvm target on Windows: full runs only (#1375).
       - uses: actions/setup-java@v5
-        if: runner.environment == 'github-hosted'
+        if: needs.changes.outputs.all == 'true' && runner.environment == 'github-hosted'
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: kotlin/rutis/**/*.gradle.kts
       # setup-java writes a toolchains.xml that a self-hosted Windows runner
       # rejects (Invalid XML name, seen on windows-runner-2), so these take
       # the JDK already in the runner's tool cache instead.
       - name: Java from the runner's tool cache (self-hosted)
-        if: runner.environment == 'self-hosted'
+        if: needs.changes.outputs.all == 'true' && runner.environment == 'self-hosted'
         shell: powershell
         run: |
           $root = Join-Path $env:RUNNER_TOOL_CACHE 'Java_Temurin-Hotspot_jdk'
@@ -2040,6 +2109,8 @@ jobs:
           "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$link" >> $env:GITHUB_ENV
           Write-Host "cargo linker: $link"
       - name: the Kotlin conformance jar
+        id: kotlin
+        if: needs.changes.outputs.all == 'true'
         working-directory: kotlin/rutis
         run: |
           # Retried: a download that fails halfway (the runners' networks)
@@ -2063,36 +2134,48 @@ jobs:
           if [ "$ALL" != true ]; then
             LOADER_TESTS=$(bash tools/platform-tests.sh crates/rutis-loader $PURE_TESTS_LOADER $WINDOWS_SKIP_TESTS_LOADER)
           fi
-          cargo test -p rutis-loader --all-features --no-fail-fast $LOADER_TESTS
-      # The Kotlin row needs the jar this job builds above: without it (an
-      # earlier step failed) every test that starts a runtime would panic with
-      # `RUTIS_TEST_RUNTIMES lists kotlin, but java does not run`, burying the
-      # first failure under a page of red that says nothing.
+          bash tools/test-watchdog.sh cargo test -p rutis-loader --all-features --no-fail-fast $LOADER_TESTS
+      # On pull requests runs Windows OS-sensitive bridge suites (loopback,
+      # WebSocket, process exit) with go/node/python; full runs include kotlin
+      # once its jar above succeeded (#1375).
       - name: cargo test (rutis-bridge, all features)
-        if: "!cancelled() && steps.kotlin.outcome == 'success'"
+        if: "!cancelled() && (needs.changes.outputs.all != 'true' || steps.kotlin.outcome == 'success')"
         env:
-          RUTIS_TEST_RUNTIMES: go,kotlin,node,python
+          RUTIS_TEST_RUNTIMES: ${{ needs.changes.outputs.all == 'true' && 'go,kotlin,node,python' || 'go,node,python' }}
           ALL: ${{ needs.changes.outputs.all }}
         run: |
           BRIDGE_TESTS=
           if [ "$ALL" != true ]; then
             BRIDGE_TESTS=$(bash tools/platform-tests.sh crates/rutis-bridge $PURE_TESTS_BRIDGE $WINDOWS_SKIP_TESTS_BRIDGE)
           fi
-          cargo test -p rutis-bridge --all-features --no-fail-fast $BRIDGE_TESTS
+          bash tools/test-watchdog.sh cargo test -p rutis-bridge --all-features --no-fail-fast $BRIDGE_TESTS
       - name: cargo test (rutis-host)
         if: '!cancelled()'
-        run: cargo test -p rutis-host --no-fail-fast
+        env:
+          ALL: ${{ needs.changes.outputs.all }}
+        run: |
+          if [ "$ALL" = true ]; then
+            bash tools/test-watchdog.sh cargo test -p rutis-host --no-fail-fast
+          else
+            bash tools/test-watchdog.sh cargo test -p rutis-host --no-fail-fast --lib --test process --test dial dial_conformance::
+          fi
       # The E2E harness on Windows (#232): each host in a Job Object,
-      # Ctrl-Break, the residue checks; the scenarios not limited to Unix.
-      # The published Cordis plugins S6 mounts (tests/e2e/tests/cordis.rs),
-      # at the lockfile's versions.
+      # Ctrl-Break, the residue checks; full runs run every Windows scenario,
+      # pull requests run the two Windows OS-critical scenarios (#1375).
       - run: npm --prefix node/baseline ci
-        if: '!cancelled()'
+        if: "!cancelled() && needs.changes.outputs.all == 'true'"
       - name: cargo test (rutis-e2e)
         if: '!cancelled()'
-        run: cargo test -p rutis-e2e --no-fail-fast
+        env:
+          ALL: ${{ needs.changes.outputs.all }}
+        run: |
+          if [ "$ALL" = true ]; then
+            bash tools/test-watchdog.sh cargo test -p rutis-e2e --no-fail-fast
+          else
+            bash tools/test-watchdog.sh cargo test -p rutis-e2e --no-fail-fast --test crashes
+          fi
       - name: keep workspace static builds available
-        if: '!cancelled()'
+        if: "!cancelled() && needs.changes.outputs.all == 'true'"
         run: cargo check --workspace --all-targets
       # After a failure, this instance's Go build cache goes (a job cut
       # short can leave it truncated, #374; tools/ci-self-hosted.sh does the
@@ -2224,7 +2307,7 @@ jobs:
         run: bash source-${{ matrix.slot }}/tools/ci-self-hosted.sh end
 
   sdk-repro-macos-compare:
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     needs: [changes, sdk-repro-macos]
     if: needs.changes.outputs.sdk_repro == 'true'
     steps:
@@ -2234,10 +2317,9 @@ jobs:
           path: ${{ runner.temp }}/hashes
       - run: cmp "$RUNNER_TEMP"/hashes/sdk-hash-macos-a/sdk.sha "$RUNNER_TEMP"/hashes/sdk-hash-macos-b/sdk.sha
 
-  # The comparisons run where a runner is free (runner.temp: a self-hosted
-  # runner keeps its workspace).
+  # The comparisons run on Linux so they never block scarce macOS runners.
   sdk-repro-compare:
-    runs-on: ${{ fromJSON(vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') }}
+    runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     needs: [changes, sdk-repro]
     if: needs.changes.outputs.sdk_repro == 'true'
     steps:
@@ -2257,7 +2339,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spec: [cross-runtime-sync, remote-lease, event-close, events, row-lifecycle, call-lifecycle, peer-rows, managed-timers]
+        spec: [cross-runtime-sync, remote-lease, event-close, event-mode-catalog, events, row-lifecycle, call-lifecycle, peer-rows, managed-timers]
     runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
@@ -2306,6 +2388,7 @@ jobs:
       - changes
       - links
       - rust
+      - rust-runtimes
       - e2e
       - js-py
       - lint

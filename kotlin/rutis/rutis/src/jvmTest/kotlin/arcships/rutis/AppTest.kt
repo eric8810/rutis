@@ -64,14 +64,6 @@ class AppTest {
         closing.forEach { runCatching { it.close() } }
     }
 
-    private fun until(what: String, condition: () -> Boolean) {
-        val deadline = System.nanoTime() + 10_000_000_000
-        while (!condition()) {
-            assertTrue(System.nanoTime() < deadline, what)
-            Thread.sleep(10)
-        }
-    }
-
     /** A field of a frame as text (data arrives as JSON). */
     private fun Map<*, *>.text(key: String): String? = (this[key] as? JsonPrimitive)?.content
 
@@ -172,6 +164,7 @@ class AppTest {
         assertEquals(listOf("services"), (told.of("link.offers")[0]["families"] as List<*>).map { (it as JsonPrimitive).content })
         // `services` alone: nothing installs before rutis offers `events`.
         host.offer(1, listOf("services"))
+        // clock: weak-negative — nothing is installed before events are provided
         Thread.sleep(100)
         assertEquals(emptyList(), lines.toList(), "nothing installed before rutis offers events")
         assertEquals(emptyList(), reported.toList())

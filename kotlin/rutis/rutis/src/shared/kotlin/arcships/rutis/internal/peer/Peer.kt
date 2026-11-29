@@ -59,13 +59,55 @@ internal const val DEFAULT_MAX_TRANSFER: Long = 256L * 1024 * 1024
 
 private const val MAX_TRANSFER_ENV = "RUTIS_MAX_TRANSFER"
 
-/** The room a `chunk` frame needs beyond its base64 `data`. */
-private const val FRAME_ROOM = 256
+/** The most digits a sequence number or a transfer number can take. */
+private const val MAX_SEQ_DIGITS = 20
 
 private val CHUNK_FIELDS = setOf("op", "transfer", "seq", "last", "data")
 
-/** The largest slice whose `chunk` frame, base64 included, fits `limit` bytes; 0 when not even one byte does. */
-private fun chunkSize(limit: Int): Int = minOf(maxOf((limit - FRAME_ROOM) / 4 * 3, 0), CHUNK_SIZE)
+/**
+ * The largest slice whose `chunk` frame, base64 included, fits `limit`
+ * bytes; 0 when not even one byte does. The room is the frame as it is
+ * serialized for [transfer], plus room for a longer sequence number, so a
+ * long endpoint id cannot push a slice over the transport (#1411).
+ */
+private fun chunkRoom(transfer: String): Int {
+    val empty = buildJsonObject {
+        put("op", "chunk")
+        put("transfer", transfer)
+        put("seq", Long.MAX_VALUE)
+        put("last", false)
+        put("data", "")
+    }
+    return compact(empty).size + MAX_SEQ_DIGITS
+}
+
+private fun chunkSize(limit: Int, transfer: String): Int =
+    minOf(maxOf((limit - chunkRoom(transfer)) / 4 * 3, 0), CHUNK_SIZE)
+
+/** The least limit in which one chunk frame with [transfer] carries one base64 quartet (#1411). */
+internal fun chunkMinMessageLimit(transfer: String): Int = chunkRoom(transfer) + 4
+
+/** The greeting this endpoint sends, as it is written on the wire. */
+private fun helloFrame(
+    endpoint: Endpoint,
+    implementation: Map<String, String>,
+    capabilities: List<String>,
+    plugins: Boolean,
+): JsonObject = buildJsonObject {
+    put("op", "hello")
+    put("version", ENDPOINT_PROTOCOL)
+    put("endpoint", endpoint.local)
+    put("implementation", JsonObject(implementation.mapValues { JsonPrimitive(it.value) }))
+    put("capabilities", JsonArray((capabilities + endpoint.declare + if (plugins) listOf("plugins") else emptyList()).map(::JsonPrimitive)))
+}
+
+/** The size of this side's hello, for checking a channel limit before the session starts (#1411). */
+internal fun helloSize(
+    endpoint: Endpoint,
+    implementation: Map<String, String>,
+    capabilities: List<String> = SESSION_CAPABILITIES,
+    plugins: Boolean = false,
+): Int = compact(helloFrame(endpoint, implementation, capabilities, plugins)).size
 
 /** The session's reassembly cap: `RUTIS_MAX_TRANSFER` when set, else [DEFAULT_MAX_TRANSFER]. */
 internal fun maxTransferFrom(value: String?): Long {
@@ -159,6 +201,10 @@ class Options(
      * the call.
      */
     val arrive: ((method: String, args: List<Any?>) -> (suspend () -> Any?)?)? = null,
+    /** The channel's per-message limit; null uses [MAX_MESSAGE]. */
+    val channelLimit: Int? = null,
+    /** The session's reassembly/transfer cap; null reads `RUTIS_MAX_TRANSFER` or 256 MiB. */
+    val maxTransfer: Long? = null,
 )
 
 /** What the far end said of itself. */
@@ -321,12 +367,12 @@ class Peer(private val channel: Channel, private val opts: Options) {
             enqueue(data)
             return
         }
-        val size = chunkSize(channelLimit)
+        val transfer = synchronized(lock) { local + (++transfers) }
+        val size = chunkSize(channelLimit, transfer)
         if (size <= 0) {
             enqueue(data)
             return
         }
-        val transfer = synchronized(lock) { local + (++transfers) }
         val frames = ArrayList<ByteArray>((data.size + size - 1) / size)
         var at = 0
         var seq = 0L
@@ -347,7 +393,7 @@ class Peer(private val channel: Channel, private val opts: Options) {
 
     /** Whether the far end takes chunks and the channel leaves room for a chunk frame. */
     private fun chunking(): Boolean = synchronized(lock) {
-        chunkSize(channelLimit) > 0 && "chunked" in declaredHere() && supportsLocked("chunked")
+        chunkSize(channelLimit, local + "1") > 0 && "chunked" in declaredHere() && supportsLocked("chunked")
     }
 
     /** The largest message this side may send: the channel's, or the reassembly cap when the far end takes chunks. */
@@ -361,6 +407,14 @@ class Peer(private val channel: Channel, private val opts: Options) {
 
     init {
         require(endpointId.matches(opts.endpoint.local)) { "invalid endpoint id ${opts.endpoint.local}" }
+        opts.channelLimit?.let {
+            require(it > 0) { "channel maxMessage must be positive" }
+            channelLimit = it
+        }
+        opts.maxTransfer?.let {
+            require(it > 0) { "maxTransfer must be positive" }
+            maxTransfer = it
+        }
         local = opts.endpoint.local + ":"
         remote = ""
     }
@@ -371,14 +425,7 @@ class Peer(private val channel: Channel, private val opts: Options) {
         // takes room to parse and decode.
         Thread(null, ::read, "rutis-reader", READER_STACK).apply { isDaemon = true }.start()
         Thread(::write, "rutis-writer").apply { isDaemon = true }.start()
-        val hello = buildJsonObject {
-            put("op", "hello")
-            put("version", ENDPOINT_PROTOCOL)
-            put("endpoint", opts.endpoint.local)
-            put("implementation", JsonObject(opts.implementation.mapValues { JsonPrimitive(it.value) }))
-            put("capabilities", JsonArray(declaredHere().map(::JsonPrimitive)))
-        }
-        enqueue(compact(hello))
+        enqueue(compact(helloFrame(opts.endpoint, opts.implementation, opts.capabilities, opts.plugins)))
     }
 
     /** Completes once the far end greeted (or the session closed). */

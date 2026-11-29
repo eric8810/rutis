@@ -14,6 +14,7 @@
 | 用 Swift 写 macOS 插件 | [写一个 Swift 插件](swift-plugin.md) |
 | 把 iOS / iPadOS / macOS 应用的能力提供给 rutis | [在应用里托管插件（Swift）](swift-app.md) |
 | 在 Android 应用里用 Kotlin 提供插件 | [Android 应用托管插件](kotlin-app.md) |
+| 在应用里用自己的连接层接入 rutis（RCP、私有传输） | [自定义通道](custom-link.md) |
 
 ## 用 rutis-host 组装插件
 

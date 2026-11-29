@@ -16,7 +16,7 @@ use crate::error::Unavailable;
 /// What one plugin declares on one runtime session.
 #[derive(Clone)]
 pub(crate) enum Described {
-    Found(RowSchema),
+    Found(Box<RowSchema>),
     /// The runtime does not contain the plugin.
     Missing,
     /// Asking the runtime failed: why.
@@ -28,12 +28,12 @@ pub(crate) enum Described {
 pub(crate) async fn describe(process: &Process, plugin: &Path) -> Described {
     if let Some(plugins) = process.plugins() {
         return match plugins.get(plugin.to_string_lossy().as_ref()) {
-            Some(found) => Described::Found(found.clone()),
+            Some(found) => Described::Found(Box::new(found.clone())),
             None => Described::Missing,
         };
     }
     match process.describe_row(plugin).await {
-        Ok(found) => Described::Found(found),
+        Ok(found) => Described::Found(Box::new(found)),
         // The runtime looked and found no such plugin.
         Err(rutis_bridge::session::Error::Remote { name, .. }) if name == "NotFound" => {
             Described::Missing
