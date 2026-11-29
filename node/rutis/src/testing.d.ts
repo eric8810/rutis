@@ -75,3 +75,6 @@ export declare function host(options?: HostOptions): Host
 
 /** Load `plugin` (or a module whose default export it is) on a `host()` of its own. */
 export declare function load(plugin: Plugin | { default: Plugin }, options?: LoadOptions): Promise<Loaded>
+
+/** End the test host now; the next `load` starts a host of its own. */
+export declare function stopTestHost(): void

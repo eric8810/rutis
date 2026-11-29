@@ -86,6 +86,13 @@ function fromProject(specifier) {
 
 // The host and runtime of this process, started at the first `load`.
 let started
+let harnessStop
+/** End the test host now: the next load starts a host of its own. */
+export function stopTestHost() {
+  harnessStop?.()
+  harnessStop = undefined
+  started = undefined
+}
 function runtime() {
   started ??= starting()
   return started
@@ -113,6 +120,7 @@ function starting() {
     }
     try {
       const harness = await start({ dispatch, outgoing: hold, signal: controller.signal })
+      harnessStop = harness.stop
       harness.control.unref()
       held = harness.control
       trace('host-started')
@@ -488,7 +496,23 @@ export function host({ services = {} } = {}) {
   }
   testEnded?.(() => {
     trace('test-ended')
-    return self.unload()
+    // A test that timed out may leave a call that never returns: unloading
+    // the row would wait for it forever. Give the unload a short budget,
+    // then end this test host; the next `load` starts a fresh one (#1394).
+    const unloading = self.unload().catch(() => {})
+    let timer
+    const settled = Promise.race([
+      unloading,
+      new Promise(resolve => {
+        timer = setTimeout(() => {
+          trace('host-unload-timeout')
+          stopTestHost()
+          resolve()
+        }, 2_000)
+        timer.unref?.()
+      }),
+    ])
+    return settled.finally(() => clearTimeout(timer))
   })
 
   function loaded(id, plugin, withdrawOwn, received = false) {
