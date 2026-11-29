@@ -11,7 +11,7 @@ const FILE = fileURLToPath(new URL('./fixtures/stuck.test.mjs', import.meta.url)
 // The fixture, its test's time limit `timeout` (ms), run as a test file of
 // its own: `{ code, signal, output }`.
 async function stuck(timeout) {
-  const env = { ...process.env, STUCK_TIMEOUT: String(timeout) }
+  const env = { ...process.env, STUCK_TIMEOUT: String(timeout), RUTIS_TRACE: process.env.RUTIS_TRACE ?? '1' }
   delete env.NODE_TEST_CONTEXT
   const child = spawn(process.execPath, ['--test', '--test-reporter=tap', FILE], { env, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })
   let output = ''
