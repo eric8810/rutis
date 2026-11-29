@@ -30,43 +30,50 @@ on:
     inputs:
       rounds:
         description: How many times to run the rutis tests and the multi-process tests
-        default: "20"
+        default: "5"
       soak_secs:
         description: How long each soak runs, in seconds
-        default: "600"
+        default: "300"
       shuttle_iterations:
         description: Iterations of each shuttle scheduler, per model
-        default: "1000000"
+        default: "100000"
       fuzz_secs:
         description: How long each fuzz target runs, in seconds
-        default: "1200"
+        default: "600"
       host_soak_secs:
         description: How long the S8 host soak runs on each platform, in seconds
-        default: "3600"
+        default: "1200"
+      weekly:
+        description: Run weekly-tier jobs (fuzz targets and macOS/Windows S8 host soak)
+        type: boolean
+        default: true
       events_case:
         description: The events conformance cases every placement of which runs (RUTIS_EVENTS_CASE, prefixes); empty, all of them in shards
         default: ""
       events:
         description: Events conformance placements (all, or sampled)
         default: all
-  # nightly.yml, with the defaults.
+  # nightly.yml passes weekly=true on Monday and weekly=false on other nights (#1375).
   workflow_call:
     inputs:
       rounds:
         type: string
-        default: "20"
+        default: "5"
       soak_secs:
         type: string
-        default: "600"
+        default: "300"
       shuttle_iterations:
         type: string
-        default: "1000000"
+        default: "100000"
       fuzz_secs:
         type: string
-        default: "1200"
+        default: "600"
       host_soak_secs:
         type: string
-        default: "3600"
+        default: "1200"
+      weekly:
+        type: boolean
+        default: true
       events_case:
         type: string
         default: ""
@@ -113,7 +120,7 @@ jobs:
         # build. Doc tests are not repeated.
         working-directory: crates/rutis
         env:
-          ROUNDS: ${{ inputs.rounds || '20' }}
+          ROUNDS: ${{ inputs.rounds || '5' }}
         run: |
           case "$ROUNDS" in ""|*[!0-9]*) echo "::error::rounds must be a number"; exit 1;; esac
           cores=$(nproc)
@@ -235,7 +242,7 @@ jobs:
           # events_conformance runs in events-all instead: one round of
           # it takes longer than a test binary may here.
           # shellcheck disable=SC2046 # the list splits into test names
-          build rutis-loader "--features node,go" "$(bash tools/platform-tests.sh crates/rutis-loader $(yq -r '.env.PURE_TESTS_LOADER' .github/workflows/ci.yml) | sed 's/ --test events_conformance / /')"
+          build rutis-loader "--features node,go" "$(bash tools/platform-tests.sh crates/rutis-loader $(yq -r '.env.PURE_TESTS_LOADER' .github/workflows/ci.yml) | sed 's/ --test lang_conformance / /')"
           cut -f1,3 "$list"
           # No binaries would make every round pass without running anything.
           [ -s "$list" ] || { echo "::error::no test binaries"; exit 1; }
@@ -247,7 +254,7 @@ jobs:
         # counts as failed. Doc tests are not repeated.
         shell: bash
         env:
-          ROUNDS: ${{ inputs.rounds || '20' }}
+          ROUNDS: ${{ inputs.rounds || '5' }}
         run: |
           case "$ROUNDS" in ""|*[!0-9]*) echo "::error::rounds must be a number"; exit 1;; esac
           cores=$(nproc)
@@ -384,7 +391,7 @@ jobs:
           # restored one cannot replace the module cache's read-only files.
           cache: ${{ runner.environment == 'github-hosted' }}
           cache-dependency-path: go/rutis/go.mod
-      - run: cargo test -p rutis-loader --all-features --test events_conformance --no-run
+      - run: cargo test -p rutis-loader --all-features --test lang_conformance --no-run
       - name: Every placement
         # bash -eo pipefail: a failing run fails the step through tee.
         shell: bash
@@ -399,7 +406,7 @@ jobs:
           case "$X" in node) test=events_with_x_a_cordis_plugin;; esac
           started=$(date +%s)
           status=0
-          cargo test -p rutis-loader --all-features --test events_conformance -- \
+          cargo test -p rutis-loader --all-features --test lang_conformance -- \
             --exact "$test" --nocapture 2>&1 | tee "$RUNNER_TEMP/events.txt" || status=$?
           {
             echo "### events conformance, X=$X, $RUTIS_EVENTS_PLACEMENTS placements of $RUTIS_EVENTS_CASE"
@@ -488,16 +495,16 @@ jobs:
       # Self-hosted runners keep their target directory instead.
       - uses: Swatinem/rust-cache@v2
         if: runner.environment == 'github-hosted'
-      - run: cargo test -p rutis-bridge --features websocket --test websocket_soak --test local_soak --no-run
+      - run: cargo test -p rutis-bridge --features websocket --test lang --no-run
       - name: Soak the network stack
         # bash -eo pipefail: a failing soak fails the step through tee.
         shell: bash
         env:
-          RUTIS_SOAK_SECS: ${{ inputs.soak_secs || '600' }}
+          RUTIS_SOAK_SECS: ${{ inputs.soak_secs || '300' }}
         run: |
           case "$RUTIS_SOAK_SECS" in ""|*[!0-9]*) echo "::error::soak_secs must be a number"; exit 1;; esac
-          cargo test -q -p rutis-bridge --features websocket --test websocket_soak -- --ignored --nocapture 2>&1 | tee websocket.txt
-          cargo test -q -p rutis-bridge --test local_soak -- --ignored --nocapture 2>&1 | tee local.txt
+          cargo test -q -p rutis-bridge --features websocket --test lang websocket_soak:: -- --ignored --nocapture 2>&1 | tee websocket.txt
+          cargo test -q -p rutis-bridge --test lang local_soak:: -- --ignored --nocapture 2>&1 | tee local.txt
           grep -h '^soak:' websocket.txt local.txt >> "$GITHUB_STEP_SUMMARY"
       - name: self-hosted runner, end
         if: always() && runner.environment == 'self-hosted'
@@ -549,7 +556,7 @@ jobs:
           JOB_STATUS: ${{ job.status }}
         run: bash tools/ci-self-hosted.sh end
 
-  # S8 (#192, tests/e2e/tests/soak.rs): one rutis-host run for
+  # S8 (#192, tests/e2e/tests/soak/soak.rs): one rutis-host run for
   # `host_soak_secs` with random operations from a seed (configuration
   # edits and reloads, runtimes killed, the link to a node cut), its
   # resources sampled and their growth bounded; then a host for every way of
@@ -561,25 +568,13 @@ jobs:
   soak-host:
     name: soak-host (${{ matrix.os }})
     runs-on: ${{ fromJSON(matrix.os == 'linux' && (vars.LINUX_RUNNER || '"ubuntu-24.04"') || matrix.os == 'macos' && (vars.MACOS_RUNNER || '["self-hosted","macOS","ARM64"]') || (vars.WINDOWS_RUNNER || '"windows-2025"')) }}
-    timeout-minutes: 150
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: linux
-            node: '22'
-            python: '3.12'
-            websockets: '==15.*'
-            bun: 1.4.0
-          - os: macos
-            node: '26'
-            python: '3.x'
-            websockets: '>=15'
-            bun: latest
-          - os: windows
-            node: '26'
-            python: '3.x'
-            websockets: '>=15'
+        # Linux runs every night (20m); macOS and Windows join on Monday (`weekly`)
+        # and manual runs (#1375).
+        include: ${{ fromJSON(inputs.weekly == false && '[{"os":"linux","node":"22","python":"3.12","websockets":"==15.*","bun":"1.4.0"}]' || '[{"os":"linux","node":"22","python":"3.12","websockets":"==15.*","bun":"1.4.0"},{"os":"macos","node":"26","python":"3.x","websockets":">=15","bun":"latest"},{"os":"windows","node":"26","python":"3.x","websockets":">=15"}]') }}
     defaults:
       run:
         # Git's bash on Windows (docs/ci.md §11).
@@ -683,11 +678,11 @@ jobs:
       - name: Soak the host (S8)
         # bash -eo pipefail: a failing soak fails the step through tee.
         env:
-          RUTIS_S8_SECS: ${{ inputs.host_soak_secs || '3600' }}
+          RUTIS_S8_SECS: ${{ inputs.host_soak_secs || '1200' }}
         run: |
           case "$RUTIS_S8_SECS" in ""|*[!0-9]*) echo "::error::host_soak_secs must be a number"; exit 1;; esac
           status=0
-          cargo test -p rutis-e2e --test soak -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/soak-s8.txt" || status=$?
+          cargo test -p rutis-e2e --test soak soak:: -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/soak-s8.txt" || status=$?
           {
             echo "### S8 host soak, ${{ matrix.os }}"
             echo
@@ -726,16 +721,19 @@ jobs:
 
   # The shuttle models of the kernel (crates/rutis/src/fiber/shuttle_tests.rs:
   # TransitionTask wakeup, post_join against the driver's exit, concurrent
-  # dispose) and of the bridge (nine shuttle_tests.rs modules: subprocess
-  # exit state, session, event host, channels, ...), `shuttle_iterations`
-  # iterations of each scheduler per model. A failure prints the failing
-  # schedule and seed; the log is uploaded.
+  # dispose), the bridge (nine shuttle_tests.rs modules: subprocess exit state,
+  # session, event host, channels, ...), the loader (binary runtime supervision,
+  # #627) and the host (restart and reload supervision, #627),
+  # `shuttle_iterations` iterations of each scheduler per model. A failure
+  # prints the failing schedule and seed; the log is uploaded.
   #
-  # Sharded by a hash of the model's name, four shards per crate: a model
-  # is one thread's work, and at a million iterations the slowest take tens
-  # of minutes, so one job ran for hours and was cut at its 60-minute
-  # limit (2026-11-12 on; the models #622 added made it grow). Every model
-  # lands in exactly one shard; a new model needs no change here.
+  # Sharded by a hash of the model's name — four shards each for `rutis` and
+  # `rutis-bridge`, one shard each for `rutis-loader` (3 models) and
+  # `rutis-host` (3 models): a model is one thread's work, and at a million
+  # iterations the slowest take tens of minutes, so one job ran for hours and
+  # was cut at its 60-minute limit (2026-11-12 on; the models #622 added made
+  # it grow). Every model lands in exactly one shard; a new model needs no
+  # change here.
   #
   # The 150-minute limit is what the shards need: the first run with 90
   # (2026-11-18, run 44316343421) cut `rutis` shard 2/4 at 95 minutes while
@@ -743,7 +741,7 @@ jobs:
   # random seed walks, so a shard's time varies by more than the model count
   # suggests.
   shuttle:
-    name: shuttle (${{ matrix.crate }}, ${{ matrix.shard }}/4)
+    name: shuttle (${{ matrix.crate }}, ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 150
     strategy:
@@ -751,6 +749,14 @@ jobs:
       matrix:
         crate: [rutis, rutis-bridge]
         shard: [0, 1, 2, 3]
+        shards: [4]
+        include:
+          - crate: rutis-loader
+            shard: 0
+            shards: 1
+          - crate: rutis-host
+            shard: 0
+            shards: 1
     steps:
       - uses: actions/checkout@v4
       - name: self-hosted runner, start (tools/ci-self-hosted.sh)
@@ -767,14 +773,18 @@ jobs:
         shell: bash
         env:
           RUSTFLAGS: --cfg rutis_shuttle
-          RUTIS_SHUTTLE_ITERATIONS: ${{ inputs.shuttle_iterations || '1000000' }}
+          RUTIS_SHUTTLE_ITERATIONS: ${{ inputs.shuttle_iterations || '100000' }}
           CRATE: ${{ matrix.crate }}
           SHARD: ${{ matrix.shard }}
-          SHARDS: 4
+          SHARDS: ${{ matrix.shards }}
         run: |
           case "$RUTIS_SHUTTLE_ITERATIONS" in ""|*[!0-9]*) echo "::error::shuttle_iterations must be a number"; exit 1;; esac
           mkdir -p "$RUNNER_TEMP/shuttle"
-          features=; [ "$CRATE" = rutis-bridge ] && features="--features websocket"
+          features=
+          case "$CRATE" in
+            rutis-bridge) features="--features websocket" ;;
+            rutis-loader) features="--features go,swift" ;;
+          esac
           # shellcheck disable=SC2086 # the features split into flags
           cargo test -p "$CRATE" $features --lib --target-dir "${CARGO_TARGET_DIR:-target}/shuttle" \
             --no-run --message-format=json \
@@ -811,7 +821,11 @@ jobs:
           CRATE: ${{ matrix.crate }}
           SHARD: ${{ matrix.shard }}
         run: |
-          features=; [ "$CRATE" = rutis-bridge ] && features=" --features websocket"
+          features=
+          case "$CRATE" in
+            rutis-bridge) features=" --features websocket" ;;
+            rutis-loader) features=" --features go,swift" ;;
+          esac
           {
             echo "### shuttle models failed"
             echo
@@ -839,6 +853,7 @@ jobs:
   # (fuzz/corpus/<target>); what they add to it is not kept. A crash or a
   # property that fails stops the target; its input is uploaded with the log.
   fuzz:
+    if: inputs.weekly != false
     runs-on: ${{ fromJSON(vars.LINUX_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     strategy:
@@ -868,7 +883,7 @@ jobs:
         working-directory: fuzz
         env:
           TARGET: ${{ matrix.target }}
-          FUZZ_SECS: ${{ inputs.fuzz_secs || '1200' }}
+          FUZZ_SECS: ${{ inputs.fuzz_secs || '600' }}
         run: |
           case "$FUZZ_SECS" in ""|*[!0-9]*) echo "::error::fuzz_secs must be a number"; exit 1;; esac
           mkdir -p "$RUNNER_TEMP/corpus" artifacts

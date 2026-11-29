@@ -19,6 +19,22 @@ pub(crate) struct Greet<'a> {
     pub(crate) options: SessionOptions,
 }
 
+/// The endpoint this side opens as `local`: rutis's own capabilities, that
+/// it is a full framework node, and `declare`. `sessions.open` uses it to
+/// know the size of the greeting a declared channel limit must fit (#1411).
+pub(super) fn session_endpoint(
+    local: &PeerId,
+    expected: Option<PeerId>,
+    declare: &[String],
+) -> Endpoint {
+    let mut endpoint = Endpoint::rust(local.clone());
+    endpoint.expected = expected;
+    // A rutis endpoint is a full framework node.
+    endpoint.capabilities.push("node".into());
+    endpoint.capabilities.extend(declare.iter().cloned());
+    endpoint
+}
+
 impl Greet<'_> {
     /// Open a session on `channel` and wait, at most `timeout`, for the far
     /// end to greet as expected, declaring what the host asked for. On failure
@@ -29,11 +45,7 @@ impl Greet<'_> {
         channel: Channel,
     ) -> Result<(Connection, Arc<Operations>), Error> {
         let operations = Arc::new(Operations::default());
-        let mut endpoint = Endpoint::rust(self.local.clone());
-        endpoint.expected = self.expected.clone();
-        // A rutis endpoint is a full framework node.
-        endpoint.capabilities.push("node".into());
-        endpoint.capabilities.extend(self.declare.iter().cloned());
+        let endpoint = session_endpoint(&self.local, self.expected.clone(), self.declare);
         let session =
             Connection::open_with(channel, operations.clone(), endpoint, self.options.clone())?;
         let closing = Closing(Some(session.clone()));

@@ -192,6 +192,7 @@ pub(crate) fn leaf_resolved_on(
         requires: gated.clone(),
         provides: described.provides.keys().cloned().collect(),
         announces: described.announces,
+        events: described.events.clone(),
     };
     let module = JsModule {
         name: name.to_owned(),

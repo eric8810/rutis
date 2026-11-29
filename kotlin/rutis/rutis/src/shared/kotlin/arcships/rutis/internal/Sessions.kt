@@ -68,6 +68,8 @@ class RuntimeSession private constructor(val peer: Peer, val runtime: RuntimeSta
             shutdownMillis: Long? = null,
             own: List<Pair<Plugin, Any?>>? = null,
             open: Boolean = false,
+            channelLimit: Int? = null,
+            maxTransfer: Long? = null,
         ): RuntimeSession {
             if (!open) checkPlugins(plugins)
             val runtime = RuntimeState(if (own != null) emptyList() else plugins, open)
@@ -80,6 +82,8 @@ class RuntimeSession private constructor(val peer: Peer, val runtime: RuntimeSta
                     endpoint = endpoint,
                     implementation = mapOf("name" to arcships.rutis.advanced.IMPLEMENTATION, "version" to arcships.rutis.advanced.VERSION),
                     capabilities = SESSION_CAPABILITIES,
+                    channelLimit = channelLimit,
+                    maxTransfer = maxTransfer,
                 ),
             )
             runtime.session = peer

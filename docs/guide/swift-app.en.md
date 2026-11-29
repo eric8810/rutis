@@ -122,6 +122,8 @@ public final class Warmer: @unchecked Sendable {
 
 ## 3. Start and stop
 
+An app with its own connection layer (RCP, a private transport) hands an admitted channel to the SDK with `RutisApp(link:)`; see [Custom link](custom-link.en.md).
+
 ```swift
 import Rutis
 
@@ -322,7 +324,7 @@ builds the app with `xcodebuild`, runs it on two new simulators with ids of thei
 
 What only a person and a device can check. With an iPhone (iOS 17 or later) on the same network as a Mac running rutis:
 
-1. On the Mac, make a certificate for its LAN address (any tool that makes a CA and a server certificate with the IP in its subject alternative names, for example `mkcert 192.168.1.10`), and run rutis with the configuration of §4, its listener `0.0.0.0:7443` with that certificate and key, and `RUTIS_TOKEN_PHONE` set; a Python row such as the e2e's `coach` (in `tests/e2e/tests/ios_app.rs`) shows what it sees of the app.
+1. On the Mac, make a certificate for its LAN address (any tool that makes a CA and a server certificate with the IP in its subject alternative names, for example `mkcert 192.168.1.10`), and run rutis with the configuration of §4, its listener `0.0.0.0:7443` with that certificate and key, and `RUTIS_TOKEN_PHONE` set; a Python row such as the e2e's `coach` (in `tests/e2e/tests/install/ios_app.rs`) shows what it sees of the app.
 2. Open `swift/examples/HealthApp/HealthApp.xcodeproj`, set your team in Signing & Capabilities (HealthKit stays enabled), and in the scheme's arguments set `-RutisConnect wss://<the Mac's IP>:7443/rutis`, `-RutisToken <the token>`, and `-RutisCA` to the CA certificate (`base64 -i rootCA.der`, after `openssl x509 -in rootCA.pem -outform der -out rootCA.der`). Run it on the iPhone.
 3. **Local network:** iOS asks whether Rutis Health may find devices on the local network, with the sentence of `NSLocalNetworkUsageDescription`. Decline: the app shows `connecting` and the console `rutis: cannot connect (…); retrying in …`. Allow it in Settings → Privacy & Security → Local Network: the next try connects (`connected`), and the app installs its plugins (the Python row runs).
 4. **The prompt is the app's:** call `health.authorize()` (the e2e's `coach` does once `<dir>/<id>.authorize` exists): the Health sheet names Rutis Health and shows its usage descriptions.

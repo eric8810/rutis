@@ -396,6 +396,27 @@ Every row's listeners, in any language and on linked nodes, are on one event bus
 
 A runtime of rutis 0.12 or older (or a node) is refused by its protocol version when it connects: `incompatible session: the far end speaks protocol 2, this side 4: upgrade the far end`.
 
+### Event mode catalog
+
+`rutis.json` may optionally declare the dispatch mode each event expects; events not listed are unchecked and the default behavior is unchanged:
+
+```json
+{
+  "format": 1,
+  "events": {
+    "message": { "mode": "bail" },
+    "http/request": { "mode": "waterfall", "on_mismatch": "error" }
+  }
+}
+```
+
+`mode` is `emit | parallel | serial | waterfall | bail`; `on_mismatch` is `warn` (the default: the dispatch goes on and the host's standard error reports it once per emitter/event/actual/expected) or `error` (reject before calling any listener). `rutis-host check` validates the catalog and compares event modes a plugin volunteers:
+
+- An `error` catalog conflict: `chat (chat-plugin): cannot run: event message declares emit, catalog expects bail`, exit 1.
+- A `warn` catalog conflict: `rutis-host: warning: chat (chat-plugin): event message declares emit, catalog expects bail`, exit 0; with `--strict` it is an `error`, exit 1.
+
+Plugins that declare no event modes (all existing plugins and Cordis plugins) and dynamic event names are skipped silently. A catalog parse error (misspelt mode/policy, empty name, `rutis/*`, `internal/*`) makes `check`/`run`/`dev` exit 1 before starting, printing `rutis.json: events.<name>...`.
+
 ## Checking a configuration
 
 For each row (except disabled ones), `check` verifies that:
@@ -477,6 +498,8 @@ When `run` or `dev` receives a termination signal (SIGINT (Ctrl-C), SIGTERM or S
 Cleanups have a deadline, 10 seconds by default. Change it with `--shutdown-timeout <seconds>` or the `RUTIS_SHUTDOWN_TIMEOUT` environment variable (the flag takes precedence; fractions are allowed; it must be above 0). When the deadline passes, or a second signal arrives while stopping (pressing Ctrl-C again), `rutis-host` prints the plugins that are still stopping, ends the runtime processes and the processes they started without waiting for their cleanups, and exits at once. When starting fails, what did start is stopped the same way.
 
 `rutis-host` passes the deadline to the runtime processes it starts (in `RUTIS_SHUTDOWN_TIMEOUT`). When `rutis-host` itself is ended without stopping them (`kill -9`, a crash), each runtime sees its connection close, unloads its rows itself within that deadline, and exits, whatever its plugins left running; on Windows they end with `rutis-host` (a Job Object), without their cleanups. Also when a plugin keeps a runtime busy (a handler that never returns, so the runtime can run nothing else): a second after the deadline the runtime ends itself, without the cleanups it could not run. The deadline counts from when the runtime sees its connection close, which it sees on a thread of its own (the Node and Bun runtimes' I/O thread, which tells a watchdog thread; the Python runtime's thread that reads its connection).
+
+A single-row `rows.unload` has an optional budget too: `RUTIS_ROW_UNLOAD_TIMEOUT` (seconds, unlimited by default) bounds only that row's user cleanups (`ctx.effect` and the cleanup `apply` returns). On expiry the runtime stops waiting for the stuck cleanup, skips the remaining user cleanups, finishes the service/listener/exporter withdrawals, and writes one line `runtime <node|bun|py>: cleanup of row <row> did not finish within <n> s; ...`. The stuck old code may still run in the background; isolate the row in its own runtime instance when hard isolation is needed. With the default unset, behavior is unchanged. See [per-row unload budget](../design-row-unload-budget-2026-11-20.en.md).
 
 | Exit status | Meaning |
 | --- | --- |

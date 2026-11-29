@@ -59,6 +59,10 @@ pub struct Declared {
     /// they are provided (a Cordis plugin whose package declares nothing):
     /// what it provides is known only once it runs.
     pub announces: bool,
+    /// Exact event names and the mode the plugin says it dispatches them
+    /// with: `rutis-host check` compares them with `rutis.json`'s catalog.
+    /// Empty when the plugin does not declare any.
+    pub events: std::collections::BTreeMap<String, rutis::events::Mode>,
 }
 
 /// A row's [`Declared`] from its config (the raw config, expressions

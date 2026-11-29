@@ -10,6 +10,9 @@
 //! - What `near.receive` takes waits in a queue of [`CAPACITY`] messages:
 //!   its promise settles once the message is queued, so a full queue holds
 //!   the caller back.
+//! - `open(far, { maxMessage })` declares the most bytes one `far.send`
+//!   takes (#1411): the session then chunks a larger frame when both ends
+//!   declared `chunked`. Without it the channel has no declared limit.
 //! - `far.close` is called once, when the session closes the channel;
 //!   `near.end` ends what the session receives (`done`: a normal end,
 //!   `replaced`, `rejected`).
@@ -25,9 +28,10 @@ use serde_json::{json, Value as Json};
 use crate::channel::{Channel, ChannelError, Close, Closer, Receiver, Sender};
 use crate::memory::CAPACITY;
 use crate::session::rpc::{settle, Reference, Reply, Value};
-use crate::session::{caller_row, code, host_key, Error, HostDispatch};
+use crate::session::{caller_row, chunks, code, host_key, Error, HostDispatch};
 
 use super::{Session, NAME};
+use crate::LocalId;
 
 /// The name of the service: under `rutis/`, as rutis's own events are, so
 /// that `sessions` stays the host's (#986).
@@ -93,6 +97,10 @@ fn bad(message: String) -> Error {
     Error::binding(code::BAD_ARGUMENT, message, None)
 }
 
+/// The name of the optional `sessions.open` option that declares the most
+/// bytes one `far.send` takes (#1411).
+const MAX_MESSAGE: &str = "maxMessage";
+
 impl Service {
     fn open(&self, args: Value) -> Reply {
         let caller = caller_row().ok_or_else(|| {
@@ -102,20 +110,120 @@ impl Service {
                 Some(json!({ "service": SERVICE })),
             )
         })?;
+        let mut given = args.list()?.into_iter();
         // A record of functions (Python), or an object whose methods they
         // are (a plain object from Node).
-        let far = match args.list()?.into_iter().next() {
-            Some(Value::Record(mut fields)) => Far::Functions {
-                send: function(&mut fields, "send", "far")?,
-                close: function(&mut fields, "close", "far")?,
-            },
+        let far = match given.next() {
+            Some(Value::Record(mut fields)) => {
+                if fields.contains_key(MAX_MESSAGE) {
+                    return Err(bad(format!(
+                        "rutis/sessions.open: maxMessage goes in the second argument, {{ {MAX_MESSAGE} }}"
+                    )));
+                }
+                Far::Functions {
+                    send: function(&mut fields, "send", "far")?,
+                    close: function(&mut fields, "close", "far")?,
+                }
+            }
             Some(Value::Reference(object)) if object.is_object() => Far::Object(object),
             _ => return Err(bad("rutis/sessions.open needs far = { send, close }".into())),
         };
-        let (channel, near) = far_channel(far, self.tokio.clone());
+        let max_message = channel_limit(given.next(), greeting_min(caller.ctx()))?;
+        if given.next().is_some() {
+            return Err(bad(
+                "rutis/sessions.open takes far = { send, close } and, optionally, { maxMessage }"
+                    .into(),
+            ));
+        }
+        let (channel, near) = far_channel(far, self.tokio.clone(), max_message);
         caller.ctx().plugin(Session::new(channel));
         Ok(near)
     }
+}
+
+/// The least a declared channel limit may be: the greeting this session
+/// sends first (before capability negotiation, so it cannot be chunked) and
+/// one `chunk` frame. The greeting is encoded exactly as the session will
+/// send it (#1411).
+fn greeting_min(ctx: &Ctx) -> usize {
+    let Some(local) = ctx.get::<LocalId>() else {
+        return chunks::MIN_MESSAGE_LIMIT;
+    };
+    let greeting = super::greet::session_endpoint(&local.0, None, &[])
+        .hello_bytes()
+        .len();
+    let transfer = format!("{}:1", local.0);
+    greeting.max(chunks::min_message_limit(&transfer))
+}
+
+/// `rutis/sessions.open`'s optional second argument: `{ maxMessage }`.
+/// `None` or `null` leaves the channel without a declared limit, as before
+/// (#1411).
+fn channel_limit(option: Option<Value>, min: usize) -> Result<Option<usize>, Error> {
+    let Some(option) = option else {
+        return Ok(None);
+    };
+    let json = match option {
+        Value::Undefined | Value::Data(Json::Null) => return Ok(None),
+        option => option
+            .json()
+            .map_err(|_| bad("rutis/sessions.open options are a record: { maxMessage }".into()))?,
+    };
+    let Json::Object(mut fields) = json else {
+        return Err(bad(
+            "rutis/sessions.open options are a record: { maxMessage }".into(),
+        ));
+    };
+    let value = fields.remove(MAX_MESSAGE);
+    if let Some(field) = fields.keys().next() {
+        return Err(bad(format!(
+            "rutis/sessions.open options have no field {field:?}: only maxMessage"
+        )));
+    }
+    match value {
+        None | Some(Json::Null) => Ok(None),
+        Some(value) => max_message(value, min).map(Some),
+    }
+}
+
+/// A declared `maxMessage`: a whole number of bytes big enough for the
+/// session's greeting and one `chunk` frame; anything else fails the open
+/// (#1411).
+fn max_message(value: Json, min: usize) -> Result<usize, Error> {
+    let Json::Number(number) = value else {
+        return Err(bad(
+            "rutis/sessions.open maxMessage must be a number of bytes".into(),
+        ));
+    };
+    let Some(bytes) = number.as_u128() else {
+        return Err(match number.as_i128() {
+            Some(bytes) if bytes < 0 => bad(format!(
+                "rutis/sessions.open maxMessage {bytes} must be a positive number of bytes"
+            )),
+            _ => match number.as_f64() {
+                Some(value) if value >= usize::MAX as f64 => too_large(),
+                _ => bad("rutis/sessions.open maxMessage must be a whole number of bytes".into()),
+            },
+        });
+    };
+    let bytes = usize::try_from(bytes).map_err(|_| too_large())?;
+    if bytes < min {
+        return Err(too_small(bytes, min));
+    }
+    Ok(bytes)
+}
+
+fn too_large() -> Error {
+    bad(format!(
+        "rutis/sessions.open maxMessage is too large for this host: at most {} bytes",
+        usize::MAX
+    ))
+}
+
+fn too_small(bytes: impl std::fmt::Display, min: usize) -> Error {
+    bad(format!(
+        "rutis/sessions.open maxMessage {bytes} is too small: at least {min} bytes, the session's greeting and one chunk frame"
+    ))
 }
 
 /// The caller's end: its `send` and `close`.
@@ -138,7 +246,11 @@ impl Far {
 
 /// A channel whose far end is `far`, and the `near` record that feeds what
 /// it receives.
-pub(super) fn far_channel(far: Far, tokio: tokio::runtime::Handle) -> (Channel, Value) {
+pub(super) fn far_channel(
+    far: Far,
+    tokio: tokio::runtime::Handle,
+    max_message: Option<usize>,
+) -> (Channel, Value) {
     let far = Arc::new(far);
     let queue = Arc::new(Queue::default());
     let (sender, outgoing) = std::sync::mpsc::sync_channel::<Vec<u8>>(CAPACITY);
@@ -156,7 +268,10 @@ pub(super) fn far_channel(far: Far, tokio: tokio::runtime::Handle) -> (Channel, 
             }
         });
     let channel = Channel {
-        sender: Box::new(FarSender(sender)),
+        sender: Box::new(FarSender {
+            queue: sender,
+            max_message,
+        }),
         receiver: Box::new(NearReceiver(queue.clone())),
         closer: Arc::new(FarCloser {
             far,
@@ -204,15 +319,23 @@ pub(super) fn far_channel(far: Far, tokio: tokio::runtime::Handle) -> (Channel, 
     (channel, near)
 }
 
-struct FarSender(std::sync::mpsc::SyncSender<Vec<u8>>);
+struct FarSender {
+    queue: std::sync::mpsc::SyncSender<Vec<u8>>,
+    /// What `sessions.open` declared `far.send` takes (#1411).
+    max_message: Option<usize>,
+}
 
 impl Sender for FarSender {
     fn send(&mut self, message: &[u8]) -> Result<(), ChannelError> {
-        self.0
+        self.queue
             .send(message.to_vec())
             .map_err(|_| ChannelError::Closed {
                 reason: "the far end's send failed".into(),
             })
+    }
+
+    fn max_message(&self) -> Option<usize> {
+        self.max_message
     }
 }
 
@@ -335,14 +458,113 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use rutis::host::FiberState;
     use rutis_test_support::{eventually, within};
 
     use super::*;
-    use crate::session::{call_service, with_caller_row, CallerRow};
+    use crate::session::{
+        call_service, decode_value, with_caller_row, CallerRow, Connection, Dispatch, Endpoint,
+        SessionOptions,
+    };
     use crate::{LocalId, PeerId};
+
+    /// What `far.send` took in each message: its length and frame `op`.
+    type Sent = Arc<Mutex<Vec<(usize, Option<String>)>>>;
+
+    fn callback() -> Reference {
+        Value::callback(|_| Ok(Value::Undefined))
+            .reference()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_declared_channel_limit_is_a_whole_number_of_bytes_a_chunk_frame_fits() {
+        let min = chunks::MIN_MESSAGE_LIMIT;
+        let limit = |value: Json| channel_limit(Some(Value::Data(value)), min);
+        assert_eq!(channel_limit(None, min).unwrap(), None);
+        assert_eq!(
+            channel_limit(Some(Value::Data(Json::Null)), min).unwrap(),
+            None
+        );
+        assert_eq!(limit(json!({})).unwrap(), None);
+        assert_eq!(limit(json!({ "maxMessage": null })).unwrap(), None);
+        assert_eq!(
+            limit(json!({ "maxMessage": 16 << 20 })).unwrap(),
+            Some(16 << 20)
+        );
+        assert_eq!(limit(json!({ "maxMessage": 260 })).unwrap(), Some(260));
+        #[cfg(target_pointer_width = "64")]
+        assert_eq!(
+            limit(json!({ "maxMessage": u64::MAX })).unwrap(),
+            Some(usize::MAX)
+        );
+
+        let refused = |value: Json| {
+            channel_limit(Some(Value::Data(value)), min)
+                .unwrap_err()
+                .to_string()
+        };
+        let error = channel_limit(Some(Value::Data(json!({ "maxMessage": 0 }))), min).unwrap_err();
+        assert_eq!(error.code(), Some(code::BAD_ARGUMENT));
+        assert_eq!(
+            refused(json!({ "maxMessage": 0 })),
+            "rutis/sessions.open maxMessage 0 is too small: at least 260 bytes, the session's greeting and one chunk frame"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": 259 })),
+            "rutis/sessions.open maxMessage 259 is too small: at least 260 bytes, the session's greeting and one chunk frame"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": -1 })),
+            "rutis/sessions.open maxMessage -1 must be a positive number of bytes"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": 1.5 })),
+            "rutis/sessions.open maxMessage must be a whole number of bytes"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": 16.0 })),
+            "rutis/sessions.open maxMessage must be a whole number of bytes"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": "16" })),
+            "rutis/sessions.open maxMessage must be a number of bytes"
+        );
+        assert_eq!(
+            refused(json!({ "maxMessage": 16, "max_transfer": 1 })),
+            "rutis/sessions.open options have no field \"max_transfer\": only maxMessage"
+        );
+        assert_eq!(
+            refused(json!([])),
+            "rutis/sessions.open options are a record: { maxMessage }"
+        );
+        let too_large: Json =
+            serde_json::from_str("{\"maxMessage\":18446744073709551616}").unwrap();
+        assert_eq!(
+            channel_limit(Some(Value::Data(too_large)), min)
+                .unwrap_err()
+                .to_string(),
+            format!(
+                "rutis/sessions.open maxMessage is too large for this host: at most {} bytes",
+                usize::MAX
+            )
+        );
+    }
+
+    /// The declared limit is what the session sees as `Sender::max_message`
+    /// (#1411): from there the existing chunking path takes it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_declared_limit_is_the_senders_max_message() {
+        let far = Far::Functions {
+            send: callback(),
+            close: callback(),
+        };
+        let (channel, _near) = far_channel(far, tokio::runtime::Handle::current(), Some(16 << 20));
+        assert_eq!(channel.sender.max_message(), Some(16 << 20));
+    }
 
     /// `near.receive` settles once its message is queued: with 64 waiting,
     /// the 65th waits until the session reads one.
@@ -388,15 +610,30 @@ mod tests {
         );
     }
 
-    struct Clock;
+    /// Answers `get` with `noon`; `take` says how many times it ran, so a
+    /// duplicated chunked call would show.
+    #[derive(Default)]
+    struct Clock {
+        takes: AtomicUsize,
+    }
 
     impl HostDispatch for Clock {
-        fn invoke(&self, _: &str, _: Value) -> Reply {
-            Ok(json!("noon").into())
+        fn invoke(&self, method: &str, args: Value) -> Reply {
+            match method {
+                "get" => Ok(json!("noon").into()),
+                "take" => match args.list()?.into_iter().next() {
+                    Some(Value::Bytes(bytes)) => {
+                        let takes = self.takes.fetch_add(1, Ordering::SeqCst) + 1;
+                        Ok(json!([bytes.len(), takes]).into())
+                    }
+                    _ => Err(bad("clock.take takes the message's bytes".into())),
+                },
+                _ => Err(Error::no_method("clock", method, vec!["get", "take"])),
+            }
         }
 
         fn methods(&self) -> Option<Json> {
-            Some(json!({ "get": "async" }))
+            Some(json!({ "get": "async", "take": "async" }))
         }
     }
 
@@ -416,7 +653,10 @@ mod tests {
         fn apply<'a>(&'a self, ctx: &'a Ctx) -> BoxFuture<'a, Result<Effect, RutisError>> {
             Box::pin(async move {
                 if self.provides {
-                    ctx.provide_at(host_key("clock"), Arc::new(Clock) as Arc<dyn HostDispatch>)?;
+                    ctx.provide_at(
+                        host_key("clock"),
+                        Arc::new(Clock::default()) as Arc<dyn HostDispatch>,
+                    )?;
                 }
                 let _ = self.ctx.send(ctx.clone());
                 Ok(Effect::Done)
@@ -438,6 +678,99 @@ mod tests {
         let root = Ctx::root().unwrap();
         root.provide(LocalId(PeerId::new(id).unwrap())).unwrap();
         root
+    }
+
+    /// A raw session pair for the tests that need a far end without Cordis
+    /// plugins: the sender's `Channel` is `far_channel`'s, so `far.send`
+    /// records every message's length and frame `op`. Both connections must
+    /// stay alive for the test's length.
+    fn raw_relay(
+        far_endpoint: Endpoint,
+        far_options: SessionOptions,
+        max_message: Option<usize>,
+        options: SessionOptions,
+    ) -> (Connection, Connection, Sent) {
+        struct Answering;
+        impl Dispatch for Answering {
+            fn invoke(&self, _: &Connection, target: &str, method: &str, _: Value) -> Reply {
+                match (target, method) {
+                    ("clock", "get") => Ok(json!("noon").into()),
+                    _ => Err(Error::no_method(target, method, vec!["get"])),
+                }
+            }
+        }
+
+        let (ours, theirs) = crate::memory::pair();
+        let far =
+            Connection::open_with(theirs, Arc::new(Answering), far_endpoint, far_options).unwrap();
+        let Channel {
+            sender,
+            mut receiver,
+            closer,
+        } = ours;
+        let sender = Arc::new(Mutex::new(sender));
+        let sent: Sent = Arc::default();
+        let send = {
+            let sent = sent.clone();
+            Value::callback(move |args| {
+                let Some(Value::Bytes(message)) = args.list()?.into_iter().next() else {
+                    return Err(bad("bytes".into()));
+                };
+                let op = serde_json::from_slice::<Json>(&message)
+                    .ok()
+                    .and_then(|frame| frame.get("op").and_then(Json::as_str).map(str::to_owned));
+                sent.lock().unwrap().push((message.len(), op));
+                sender
+                    .lock()
+                    .unwrap()
+                    .send(&message)
+                    .map_err(|error| Error::Transport(error.to_string()))?;
+                Ok(Value::Undefined)
+            })
+            .reference()
+            .unwrap()
+        };
+        let close = Value::callback(move |_| {
+            closer.close(Close::Done);
+            Ok(Value::Undefined)
+        })
+        .reference()
+        .unwrap();
+        let (channel, near) = far_channel(
+            Far::Functions { send, close },
+            tokio::runtime::Handle::current(),
+            max_message,
+        );
+        let Value::Record(mut near) = near else {
+            panic!("near is a record")
+        };
+        let receive = near.remove("receive").unwrap().reference().unwrap();
+        let end = near.remove("end").unwrap().reference().unwrap();
+        let tokio = tokio::runtime::Handle::current();
+        std::thread::spawn(move || loop {
+            let call = |reference: &Reference, value: Value| {
+                tokio.block_on(async {
+                    settle(reference.call_async(Value::List(vec![value])).await?).await
+                })
+            };
+            match receiver.recv() {
+                Ok(Some(message)) => {
+                    let _ = call(&receive, Value::Bytes(message));
+                }
+                _ => {
+                    let _ = call(&end, Value::Data(json!({ "kind": "done" })));
+                    return;
+                }
+            }
+        });
+        let connection = Connection::open_with(
+            channel,
+            Arc::new(Answering),
+            Endpoint::rust(PeerId::new("relay").unwrap()),
+            options,
+        )
+        .unwrap();
+        (connection, far, sent)
     }
 
     /// A connection plugin of another language: `rutis/sessions.open` with its
@@ -463,6 +796,7 @@ mod tests {
         } = ours;
         let sender = Arc::new(Mutex::new(sender));
         let closed: Arc<Mutex<Option<Json>>> = Arc::default();
+        let min = super::greeting_min(&relay);
         let far = {
             let closed = closed.clone();
             Value::Record(BTreeMap::from([
@@ -472,6 +806,12 @@ mod tests {
                         let Some(Value::Bytes(message)) = args.list()?.into_iter().next() else {
                             return Err(bad("bytes".into()));
                         };
+                        if message.len() > min {
+                            return Err(Error::Transport(format!(
+                                "far.send took {} bytes, over the declared {min}",
+                                message.len()
+                            )));
+                        }
                         sender
                             .lock()
                             .unwrap()
@@ -490,7 +830,7 @@ mod tests {
                 ),
             ]))
         };
-        let args = Value::List(vec![far]);
+        let args = Value::List(vec![far, Value::Data(json!({ "maxMessage": min }))]);
         let service = relay.get_at(&host_key(SERVICE)).unwrap();
 
         let refused = service.invoke("open", args.clone()).err().unwrap();
@@ -547,6 +887,352 @@ mod tests {
         );
     }
 
+    /// A declared channel limit is what makes a frame over it chunked: the
+    /// far end gets `chunk` frames no larger than the declared limit, the
+    /// value arrives whole and is handled once, and the session stays
+    /// usable (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_declared_limit_chunks_a_larger_value() {
+        const LIMIT: usize = 16 << 20;
+        let (relay, office) = (kernel("relay"), kernel("office"));
+        within("rutis/sessions", async {
+            (&relay.plugin(super::super::Session::service()))
+                .await
+                .unwrap()
+        })
+        .await;
+        let _clock = plugin(&office, "clock", true);
+        let (ours, theirs) = crate::memory::pair();
+        let _at_office = office.plugin(super::super::Session::new(theirs));
+
+        let Channel {
+            sender,
+            mut receiver,
+            closer,
+        } = ours;
+        let sender = Arc::new(Mutex::new(sender));
+        let sent: Sent = Arc::default();
+        let closed: Arc<Mutex<Option<Json>>> = Arc::default();
+        let far = {
+            let sender = sender.clone();
+            let sent = sent.clone();
+            let closed = closed.clone();
+            Value::Record(BTreeMap::from([
+                (
+                    "send".to_owned(),
+                    Value::callback(move |args| {
+                        let Some(Value::Bytes(message)) = args.list()?.into_iter().next() else {
+                            return Err(bad("bytes".into()));
+                        };
+                        let op = serde_json::from_slice::<Json>(&message)
+                            .ok()
+                            .and_then(|frame| {
+                                frame.get("op").and_then(Json::as_str).map(str::to_owned)
+                            });
+                        sent.lock().unwrap().push((message.len(), op));
+                        if message.len() > LIMIT {
+                            return Err(Error::Transport(format!(
+                                "far.send took {} bytes, over the declared {LIMIT}",
+                                message.len()
+                            )));
+                        }
+                        sender
+                            .lock()
+                            .unwrap()
+                            .send(&message)
+                            .map_err(|error| Error::Transport(error.to_string()))?;
+                        Ok(Value::Undefined)
+                    }),
+                ),
+                (
+                    "close".to_owned(),
+                    Value::callback(move |args| {
+                        *closed.lock().unwrap() = Some(args.json()?);
+                        closer.close(Close::Done);
+                        Ok(Value::Undefined)
+                    }),
+                ),
+            ]))
+        };
+        let service = relay.get_at(&host_key(SERVICE)).unwrap();
+        let (row, row_ctx) = plugin(&relay, "connection", false);
+        let caller = CallerRow::new("connection", "connection", row_ctx);
+        let near = with_caller_row(Some(caller), || {
+            service.invoke(
+                "open",
+                Value::List(vec![far, Value::Data(json!({ "maxMessage": LIMIT }))]),
+            )
+        })
+        .unwrap();
+        let Value::Record(mut near) = near else {
+            panic!("near is a record")
+        };
+        let receive = near.remove("receive").unwrap().reference().unwrap();
+        let end = near.remove("end").unwrap().reference().unwrap();
+        let tokio = tokio::runtime::Handle::current();
+        std::thread::spawn(move || loop {
+            let call = |reference: &Reference, value: Value| {
+                tokio.block_on(async {
+                    settle(reference.call_async(Value::List(vec![value])).await?).await
+                })
+            };
+            match receiver.recv() {
+                Ok(Some(message)) => {
+                    let _ = call(&receive, Value::Bytes(message));
+                }
+                _ => {
+                    let _ = call(&end, Value::Data(json!({ "kind": "done" })));
+                    return;
+                }
+            }
+        });
+
+        within("office's clock", async {
+            eventually(|| relay.get_at(&host_key("clock")), "office's clock").await;
+        })
+        .await;
+        let clock = relay.get_at(&host_key("clock")).unwrap();
+        let big = vec![0x5a; 17 << 20];
+        let reply = clock
+            .invoke("take", Value::List(vec![Value::Bytes(big.clone())]))
+            .unwrap();
+        let reply = within("the 17 MiB call", settle(reply)).await.unwrap();
+        let (length, takes): (usize, usize) = decode_value(reply).unwrap();
+        assert_eq!(length, big.len());
+        assert_eq!(takes, 1, "the far end ran the call once");
+
+        let sent = sent.lock().unwrap().clone();
+        assert!(
+            sent.iter().all(|(length, _)| *length <= LIMIT),
+            "every far.send message fits the declared limit: {sent:?}"
+        );
+        let chunks = sent
+            .iter()
+            .filter(|(_, op)| op.as_deref() == Some("chunk"))
+            .count();
+        assert!(chunks >= 2, "{chunks} chunk frames: {sent:?}");
+
+        let now: String = within("the next call", call_service(&relay, "clock", "get", ()))
+            .await
+            .unwrap();
+        assert_eq!(now, "noon");
+
+        within("the row unloading", row.dispose()).await.unwrap();
+    }
+
+    /// Without `chunked` on the far end, a declared limit still fails a
+    /// larger frame only for its own call and sends no `chunk` frame: the
+    /// declaration does not bypass capability negotiation (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn without_chunked_a_declared_limit_fails_only_the_large_call() {
+        const LIMIT: usize = 16 << 20;
+        let mut endpoint = Endpoint::rust(PeerId::new("office").unwrap());
+        endpoint
+            .capabilities
+            .retain(|capability| capability != chunks::CHUNKED);
+        let (connection, _far, sent) = raw_relay(
+            endpoint,
+            SessionOptions::default(),
+            Some(LIMIT),
+            SessionOptions::default(),
+        );
+        within("the handshake", connection.ready()).await.unwrap();
+
+        let big = vec![0x5a; 17 << 20];
+        let error = connection
+            .invoke_async("clock", "take", Value::List(vec![Value::Bytes(big)]))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Some(code::BAD_VALUE));
+        assert_eq!(
+            error.data().unwrap()["limit"],
+            json!(LIMIT),
+            "the declared channel limit is the one named"
+        );
+        let sent = sent.lock().unwrap().clone();
+        assert!(
+            !sent.iter().any(|(_, op)| op.as_deref() == Some("chunk")),
+            "no chunk frame without negotiation: {sent:?}"
+        );
+
+        let reply = connection
+            .invoke_async("clock", "get", Value::List(Vec::new()))
+            .await
+            .unwrap();
+        let now: String = decode_value(reply).unwrap();
+        assert_eq!(now, "noon");
+    }
+
+    /// `maxMessage` and `maxTransfer` are different limits: a frame under
+    /// the channel's declared limit still fails only its own call when the
+    /// session's total budget is smaller (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_frame_over_the_transfer_budget_fails_only_its_call() {
+        const LIMIT: usize = 16 << 20;
+        const BUDGET: usize = 1 << 20;
+        let (connection, _far, sent) = raw_relay(
+            Endpoint::rust(PeerId::new("office").unwrap()),
+            SessionOptions::default(),
+            Some(LIMIT),
+            SessionOptions::default().max_transfer(BUDGET),
+        );
+        within("the handshake", connection.ready()).await.unwrap();
+
+        let value = vec![0x5a; BUDGET + 1024];
+        let error = connection
+            .invoke_async("clock", "take", Value::List(vec![Value::Bytes(value)]))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), Some(code::BAD_VALUE));
+        assert_eq!(
+            error.data().unwrap()["limit"],
+            json!(BUDGET),
+            "the session's budget is the one named"
+        );
+        let sent = sent.lock().unwrap().clone();
+        assert!(
+            !sent.iter().any(|(_, op)| op.as_deref() == Some("chunk")),
+            "no chunk frame over the budget: {sent:?}"
+        );
+
+        let reply = connection
+            .invoke_async("clock", "get", Value::List(Vec::new()))
+            .await
+            .unwrap();
+        let now: String = decode_value(reply).unwrap();
+        assert_eq!(now, "noon");
+    }
+
+    /// The two arguments the service itself refuses: `maxMessage` put in the
+    /// `far` record, and a third argument (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn open_refuses_max_message_in_far_and_a_third_argument() {
+        let relay = kernel("relay");
+        within("rutis/sessions", async {
+            (&relay.plugin(super::super::Session::service()))
+                .await
+                .unwrap()
+        })
+        .await;
+        let (row, row_ctx) = plugin(&relay, "connection", false);
+        let caller = CallerRow::new("connection", "connection", row_ctx);
+        let service = relay.get_at(&host_key(SERVICE)).unwrap();
+        let far = |max_message: bool| {
+            let mut fields = BTreeMap::from([
+                ("send".to_owned(), Value::Reference(callback())),
+                ("close".to_owned(), Value::Reference(callback())),
+            ]);
+            if max_message {
+                fields.insert("maxMessage".to_owned(), Value::Data(json!(16 << 20)));
+            }
+            Value::Record(fields)
+        };
+
+        let errors = with_caller_row(Some(caller), || {
+            let in_far = service
+                .invoke(
+                    "open",
+                    Value::List(vec![
+                        far(true),
+                        Value::Data(json!({ "maxMessage": 16 << 20 })),
+                    ]),
+                )
+                .unwrap_err();
+            let extra = service
+                .invoke(
+                    "open",
+                    Value::List(vec![
+                        far(false),
+                        Value::Data(json!({})),
+                        Value::Data(json!({})),
+                    ]),
+                )
+                .unwrap_err();
+            (in_far, extra)
+        });
+        assert_eq!(
+            errors.0.to_string(),
+            "rutis/sessions.open: maxMessage goes in the second argument, { maxMessage }"
+        );
+        assert_eq!(
+            errors.1.to_string(),
+            "rutis/sessions.open takes far = { send, close } and, optionally, { maxMessage }"
+        );
+        within("the row unloading", row.dispose()).await.unwrap();
+    }
+
+    /// The minimum is the greeting this side will actually send, not just
+    /// one chunk frame (#1411).
+    #[test]
+    fn the_minimum_fits_the_sessions_greeting() {
+        let local = PeerId::new("relay").unwrap();
+        let endpoint = super::super::greet::session_endpoint(&local, None, &[]);
+        let transfer = format!("{local}:1");
+        let min = endpoint
+            .hello_bytes()
+            .len()
+            .max(chunks::MIN_MESSAGE_LIMIT)
+            .max(chunks::min_message_limit(&transfer));
+        assert!(
+            min > chunks::MIN_MESSAGE_LIMIT,
+            "the default capabilities make the greeting larger than one chunk frame"
+        );
+        let refused =
+            channel_limit(Some(Value::Data(json!({ "maxMessage": min - 1 }))), min).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "rutis/sessions.open maxMessage {} is too small: at least {min} bytes, the session's greeting and one chunk frame",
+                min - 1
+            )
+        );
+        assert_eq!(
+            channel_limit(Some(Value::Data(json!({ "maxMessage": min }))), min).unwrap(),
+            Some(min)
+        );
+    }
+
+    /// A real `open` near the minimum: one below the greeting is refused
+    /// before mounting; exactly the greeting mounts (#1411).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn open_refuses_a_limit_smaller_than_its_greeting() {
+        let relay = kernel("relay");
+        within("rutis/sessions", async {
+            (&relay.plugin(super::super::Session::service()))
+                .await
+                .unwrap()
+        })
+        .await;
+        let (row, row_ctx) = plugin(&relay, "connection", false);
+        let caller = CallerRow::new("connection", "connection", row_ctx);
+        let service = relay.get_at(&host_key(SERVICE)).unwrap();
+        let min = super::greeting_min(&relay);
+        let far = || {
+            Value::Record(BTreeMap::from([
+                ("send".to_owned(), Value::Reference(callback())),
+                ("close".to_owned(), Value::Reference(callback())),
+            ]))
+        };
+
+        let refused = with_caller_row(Some(caller), || {
+            service
+                .invoke(
+                    "open",
+                    Value::List(vec![far(), Value::Data(json!({ "maxMessage": min - 1 }))]),
+                )
+                .unwrap_err()
+        });
+        assert_eq!(refused.code(), Some(code::BAD_ARGUMENT));
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "rutis/sessions.open maxMessage {} is too small: at least {min} bytes, the session's greeting and one chunk frame",
+                min - 1
+            )
+        );
+        within("the row unloading", row.dispose()).await.unwrap();
+    }
+
     /// The service is `rutis/sessions`, so a host that mounts it can still
     /// provide a service of its own named `sessions` (#986).
     /// guarantee: bridge/session-service
@@ -561,7 +1247,7 @@ mod tests {
         .await;
         root.provide_at(
             host_key("sessions"),
-            Arc::new(Clock) as Arc<dyn HostDispatch>,
+            Arc::new(Clock::default()) as Arc<dyn HostDispatch>,
         )
         .unwrap();
         assert!(root.get_at(&host_key(SERVICE)).is_some());

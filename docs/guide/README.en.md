@@ -14,6 +14,7 @@ Choose by what you want to do.
 | Write a macOS plugin in Swift | [Write a Swift plugin](swift-plugin.en.md) |
 | Offer an iOS / iPadOS / macOS app's capabilities to rutis | [Host plugins in an app (Swift)](swift-app.en.md) |
 | Provide plugins in Kotlin from an Android application | [Hosting plugins in an Android application](kotlin-app.en.md) |
+| Connect to rutis through an app's own connection layer (RCP, a private transport) | [Custom link](custom-link.en.md) |
 
 ## Assemble plugins with rutis-host
 

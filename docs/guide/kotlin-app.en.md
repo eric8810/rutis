@@ -123,6 +123,8 @@ class Warmer {
 
 ## 3. Connecting to rutis
 
+An app with its own connection layer (RCP, a private transport) hands an admitted channel to the SDK with `RutisApp(link:)`; see [Custom link](custom-link.en.md).
+
 ```kotlin
 @Serializable
 data class NotifyConfig(val channel: String = "rutis")

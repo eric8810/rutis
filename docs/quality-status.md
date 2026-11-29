@@ -2,7 +2,7 @@
 
 [English](quality-status.en.md) · [质量规范](quality-standard.md)
 
-状态：随代码持续更新。最近更新：2026-11-18（#1270 第二半 + #1099 协议 5：15 条内核／事件规则逐条定手段，新增内核模型 28 与两消费者驱逐用例，内核模型 27 → 28、四个 crate 63 → 65（随后 #1331 加入 bridge 的一个）；协议 5 的取消确认清账与《迁移到 0.23》落地；登记表 219 行、`guarantee:` 标记 1287 个，见 §7.6 与[手段复核](formal-trace/means-0.23.md)）。上一次：2026-11-18（#1270 手段复核：21 条只有具名用例的规则逐条定手段，第一批 7 条 loader／host 集成层改为测试并补了 `MNT-11-4` 的替换与实例两处断言，见 §7.6 与[手段复核](formal-trace/means-0.23.md)；登记表 219 行、`guarantee:` 标记 1233 个，追踪表与协议复核的数字不变）。上一次：2026-11-17（按 `node tools/formal-trace.mjs` 与 `tools/check-guarantees.mjs` 的当前输出同步 §1、§2.3、§4.1、§6、§7.3、§7.6、§9.4 与附录：内核 shuttle 模型 24 → 27、`rutis-bridge` 26 → 30，四个 crate 共 63；`guarantee:` 标记 1226 → 1232；追踪表 359 已验证、423 部分验证、482 未验证、61 明确不保证、296 已撤回、204 不单独计数，协议复核 179 / 364 / 479 / 42 / 103 / 201，其中 67 条按证据与变异升级（35 + 32）；#613、#622、#624、#630、#631、#634、#635、#639 已关闭，残余 #1270–#1274 与 #776 仍开），基准 `origin/main` `3d8acdcf`（#1299）。上一次：2026-11-17（按当前树核准 §1.1、§3、§4、§7.1、§7.3、§7.5、§7.8、§9.4 的过期句：内核 shuttle 模型 16 → 24，`rutis-bridge` 26 个、`rutis-host` 3 个、`rutis-loader` 3 个各成一行；#1190、#1200、#1194、#1215 已合入；`model-pr` 检查已落地；Kotlin 的 Fray 与 Swift 的 TSan 按现状改写），基准 `origin/main` `acd4f165`（#1260）；追踪表与保证登记表的数字在同一提交上重跑，未变（`node tools/formal-trace.mjs` 0 problem，`tools/check-guarantees.mjs` 219 行、1226 个标记）。再上一次：2026-11-17（`guarantee:` 标记按 `tools/check-guarantees.mjs` 的当前输出从 1162 改到 1226），基准 `origin/main` `4e99f502`（#1256，0.22.0 的版本号）。再上一次：2026-11-16（按追踪表脚本的当前输出同步 Q9.4 与 §7.6：#1215 把 NOD-3-1 改记已撤回后，未验证 540 → 539、已撤回 294 → 295，协议复核 537 → 536、101 → 102），基准 `origin/main` `047c2386`（#1205）叠加 #1215（`47b62c85`；#1215 后来按 `c954dec9` 合入）。再上一次：2026-11-16，基准 `abfa7495`（#1202；按 #639、#1100、#1101、#1194、#1200 同步 Q9.4、§7.3、§7.6、§7.7 与 §9.4）；再上一次：2026-11-16，基准 `f70156be`（按 #1190、#624、#1181/#1183、#1185 更新 §1.2、§4、§7.2、§7.5、§9.4 与附录）；更早：2026-11-16，基准 `328c228a`（#613）；2026-11-15，基准 `1dd73888`。
+状态：随代码持续更新。最近更新：2026-11-20（#1375：与操作系统无关的任务搬回 Linux、`rust` 与 `rust-runtimes` 并行、补齐 Gradle 缓存并去掉 PR 上的重复工作；#1375 后首个普通代码 PR #1384 从推送到出结果 10.0 分钟，达到 ≤ 10 分钟目标，§8.5）。上一次：2026-11-20（#1372：退役 1,825 行静态规则追踪表 `docs/formal-trace/`、`tools/formal-trace*.mjs`、`model-pr.yml`；`docs/guarantees.md` 收缩为 40 条现行核心承诺并改为正向形式检查；补接 `rutis-loader` 与 `rutis-host` 的 6 个 shuttle 模型到 `ci.yml` 和 `stress.yml`（四 crate 共 65 个）；TLA+ `run.sh` 默认跳过 95 个 `*-mut-*` 变异配置（224 → 129）且 `nightly.yml` 仅在 `specs/**` 变动时触发；保留 0.23 已跑通的 11 个 Kani harness 与 6 个 Kotlin Fray 测试作为按需工具箱）。更早：2026-11-18（#1270 第二半 + #1099 协议 5：15 条内核／事件规则逐条定手段，新增内核模型 28 与两消费者驱逐用例，内核模型 27 → 28、四个 crate 63 → 65（随后 #1331 加入 bridge 的一个）；协议 5 的取消确认清账与《迁移到 0.23》落地）。更早历史见 `git log`。
 对应：[质量规范](quality-standard.md)。本文把规范逐条对应到当前的实现：哪些条款已满足、哪些部分满足、缺什么、计划怎么补。规范描述长期不变的规则；本文中的文件名、测试名、issue 号、版本号都会随实现变化。每条保证由哪些测试验证，见[保证登记表](guarantees.md)。
 
 ---
@@ -27,12 +27,12 @@
 | Q5.3.6 | 不安全代码集中、加载前校验 | 部分 | `unsafe` 集中在 dylib 加载与进程启动；dylib 校验由脚本验证，`design-dylib-sdk` §十三 5 项未勾选，需要对账 |
 | Q5.3.7 | 依赖漏洞与许可证检查 | 部分 | 每周 `deps.yml`：`cargo deny check advisories`、`npm audit`、`pip-audit`（#256），不阻止合并。许可证没有检查；新增依赖的理由没有固定的检查项 |
 | Q5.4.2 | 每个场景结束核对残余 | 部分 | E2E harness 每个场景结束时核对：宿主拉起的进程（Linux、macOS 按场景标记找，Windows 按 Job Object）、socket 文件、端口、临时目录、凭据（#221、#277）。测试进程的 fd、线程只在两个浸泡测试里查；tokio 任务数与 Linux 上的 OS 线程数在 `instance_subtrees.rs`、`instance_runtimes.rs`、`close_memory.rs` 查（#286、#191、#979）；运行时内部的注册由 Node、Python 运行时的测试控制方法 `inspect` 查询，只有 S7 用到（§5，#191） |
-| Q5.4.3 | 反复创建销毁后资源不增长 | 部分 | bridge 层两个浸泡（反复建链断链、起停进程，查测试进程的 fd、线程）；宿主进程级的 S8（`tests/e2e/tests/soak.rs`，#192）：一个 `rutis-host run` 每晚运行一小时，反复增删改行并重新加载、杀掉运行时由宿主重启、断开对端的 link，采样宿主、它的运行时和对端的进程数、fd（Windows 上是句柄）、线程、常驻内存，后 25% 时间的中位数与前段（跳过前 10% 预热）的中位数比较，不超过阈值（进程数最多多一个：Node 运行时的 TypeScript 加载器按需起 esbuild 进程；其余阈值及理由见 `soak.rs` 的 `Bounds`），Linux、macOS、Windows。缺：内核层 root 上反复创建销毁实例（K5，#191）；tokio 任务数只在 `instance_subtrees.rs`、`instance_runtimes.rs`、`close_memory.rs` 查 |
-| Q5.4.4 | 宿主被强制终止时不留孤儿进程 | 满足 | `cross_language.rs` 在三个平台上 `kill -9` 宿主，残余检查确认运行时退出（Unix 靠通道关闭，Windows 靠 rutis-host 的 Job Object）。Unix 上插件留着定时器、或清理一直不返回时，运行时也在截止时间内卸载各行后退出（#353，由 #354 修复；`stray_runtime.rs`、`rutis-bridge/tests/host_gone.rs`，Node、Python、Go、Bun）。S8 每晚在三个平台上轮换 Ctrl-C（Windows 上 Ctrl-Break）、SIGTERM、`kill -9` 结束宿主，`kill -9` 前在 Node、Python、Bun 运行时里各加一个清理永不返回的行，检查宿主的进程在限定时间内全部退出、运行时自己卸载各行并守住截止时间（#192）；它发现宿主被 `kill -9` 后 Python 运行时到截止时间写不出放弃清理那一行（stderr 管道的读端随宿主没了），一直不退出，已修复（`stray_runtime.rs` 的 Python 例） |
+| Q5.4.3 | 反复创建销毁后资源不增长 | 部分 | bridge 层两个浸泡（反复建链断链、起停进程，查测试进程的 fd、线程）；宿主进程级的 S8（`tests/e2e/tests/soak/soak.rs`，#192）：一个 `rutis-host run` 每晚运行一小时，反复增删改行并重新加载、杀掉运行时由宿主重启、断开对端的 link，采样宿主、它的运行时和对端的进程数、fd（Windows 上是句柄）、线程、常驻内存，后 25% 时间的中位数与前段（跳过前 10% 预热）的中位数比较，不超过阈值（进程数最多多一个：Node 运行时的 TypeScript 加载器按需起 esbuild 进程；其余阈值及理由见 `soak.rs` 的 `Bounds`），Linux、macOS、Windows。缺：内核层 root 上反复创建销毁实例（K5，#191）；tokio 任务数只在 `instance_subtrees.rs`、`instance_runtimes.rs`、`close_memory.rs` 查 |
+| Q5.4.4 | 宿主被强制终止时不留孤儿进程 | 满足 | `cross_language.rs` 在三个平台上 `kill -9` 宿主，残余检查确认运行时退出（Unix 靠通道关闭，Windows 靠 rutis-host 的 Job Object）。Unix 上插件留着定时器、或清理一直不返回时，运行时也在截止时间内卸载各行后退出（#353，由 #354 修复；`stray_runtime.rs`、`rutis-bridge/tests/platform/host_gone.rs`，Node、Python、Go、Bun）。S8 每晚在三个平台上轮换 Ctrl-C（Windows 上 Ctrl-Break）、SIGTERM、`kill -9` 结束宿主，`kill -9` 前在 Node、Python、Bun 运行时里各加一个清理永不返回的行，检查宿主的进程在限定时间内全部退出、运行时自己卸载各行并守住截止时间（#192）；它发现宿主被 `kill -9` 后 Python 运行时到截止时间写不出放弃清理那一行（stderr 管道的读端随宿主没了），一直不退出，已修复（`stray_runtime.rs` 的 Python 例） |
 | Q5.5.2 | 多写者冲突检测 | 部分 | loader 实现了 CAS 与重放；设计 §十七 列出的多写者测试需逐条核对 |
 | Q5.5.3 | 持久化格式向前兼容 | 部分 | `rutis.json` 有顶层 `format`（省略按 1 读，比当前新时拒绝并提示升级）；`tests/fixtures/persisted/` 存 0.8.0、0.9.0、0.9.1 的样本，`rejected/` 断言错误信息；`docs/release.md` 每次发布加样本（#207 → #284）。dsh 的 `cordis.patch.yml` 按决定不加版本字段（跟随 Cordis，方案 Q4），只靠样本测试，与本条"每种格式都有版本"不完全一致 |
 | Q5.5.4 | 跨语言值往返验证 | 满足 | 转换规则在 `guide/plugin-api.md`；`value_roundtrip.rs` 用 proptest 在 Rust 侧生成值，经 Node、Python、Go、Bun 往返比较，每个 256 例，失败打印种子，另有 release 计数不变式（#296）；发现的问题已修（#290 → #312、#302 → #311、#279 → #338）。表外的值（Date、Map、Set、二进制、大整数）显式拒绝，登记为明确不保证（方案 Q5；是否支持见 #308）。只在 Unix 上运行 |
-| Q5.6.1、Q5.6.3 | 错误信息内容与锁定 | 部分 | `rutis-host` 的常见错误逐字锁定（`rutis-host/tests/errors.rs`，#205 → #217）；协议版本不匹配时说明升级哪一端（#293 → #335）；link 被拒的类别出现在 `run` 的输出里（#321 → #336）。SDK 与 bridge 库级的错误没有锁定 |
+| Q5.6.1、Q5.6.3 | 错误信息内容与锁定 | 部分 | `rutis-host` 的常见错误逐字锁定（`rutis-host/tests/config/errors.rs`，#205 → #217）；协议版本不匹配时说明升级哪一端（#293 → #335）；link 被拒的类别出现在 `run` 的输出里（#321 → #336）。SDK 与 bridge 库级的错误没有锁定 |
 | Q5.6.2 | 不依据错误文字分支 | 满足 | 建立连接的错误按结构化类别分类，有跨实现测试 |
 | Q5.7.1 | 性能数字标明承诺或参考值 | 部分 | "同步调用约 30 µs"在设计哲学中未标明性质；基准测试无固定环境 |
 | Q5.7.2 | 声明规模范围 | 未满足 | 没有对外声明；本文 §2.2 的规模为待确认的假设。连续运行时间：S8 每晚验证一个宿主一小时内资源没有增长趋势（#192），更长时间没有验证 |
@@ -41,7 +41,7 @@
 
 | 条款 | 组件 | 状态 | 现状与缺口 |
 | --- | --- | --- | --- |
-| Q6.1 | 内核 `rutis` | 部分 | 契约、Cordis 对拍、交错测试；#177 补齐事件顺序（D24、D31、D29）与生命周期、回收（D7、D8、丢弃 future、instance-subtrees §5 的任务数）（#280、#286，后续 #345）。可控调度的模型检查：内核 28 个 shuttle 模型（K2、#622，§7.3），`rutis-bridge` 31 个、`rutis-host` 3 个、`rutis-loader` 3 个（#622、#627、#628），`stress.yml` 每晚把 `rutis` 与 `rutis-bridge` 的每个跑到 100 万次迭代。缺：`rutis-host`、`rutis-loader` 的模型不在任何 workflow 里跑；dylib 没有模型；契约测试大多只用单线程 runtime；D22 的环、D28 的 isolate 所有权没有测试 |
+| Q6.1 | 内核 `rutis` | 部分 | 契约、Cordis 对拍、交错测试；#177 补齐事件顺序（D24、D31、D29）与生命周期、回收（D7、D8、丢弃 future、instance-subtrees §5 的任务数）（#280、#286，后续 #345）。可控调度的模型检查：内核 28 个 shuttle 模型（K2、#622，§7.3），`rutis-bridge` 31 个、`rutis-host` 3 个、`rutis-loader` 3 个（#622、#627、#628），四个 crate 全部 65 个模型均已接入 `ci.yml`（PR 1000 次）与 `stress.yml`（每晚 100 万次，#1372）。缺：dylib 没有模型；契约测试大多只用单线程 runtime；D22 的环、D28 的 isolate 所有权没有测试 |
 | Q6.2 | 会话协议、运行时控制操作、节点操作 | 部分 | 一致性套件；畸形帧、未知 op、引用不存在（`malformed`，25 个用例 × 七种实现）；协议版本不匹配（三种 SDK 单元测试 #288，信息 #335）；多跳取消与释放、故障注入（#285）；跨运行时同步调用策略经 TLA+ 选定并实现（#222、#261；模型见 §7.2 的 T1、T5）；上一个发布版本与当前代码相遇（#209 → #426）。缺：引用与调用数的资源上限（等待设计）；取消表清理与取消确认未定（取消之后可能回也可能不回，调用方必须接受两种，`SESS-61`；#1099）。会话帧解码有模糊测试（#179 → #425） |
 | Q6.3 | 本机 socket、继承 fd、loopback、WebSocket、内存通道 | 部分 | Rust 通道全部跑通道契约；本地通道有大小上限（#214）。Node、Python 的通道实现没跑通道契约（P1） |
 | Q6.4 | 帧解码、分帧、握手、配置、清单、patch 合并 | 部分 | patch 合并有差分验证（以 cordis-plugin-include 为参照）；行分帧上限与嵌套深度上限有边界值测试（#214、#338）；`rutis.json` 每个字段有单元测试（#217）；帧解码（含 0.11 的十种带标签值，解码→编码→解码稳定）、本地行分帧、WebSocket 升级请求有模糊测试，语料在仓库里（#179 → #425）。缺：配置文件的模糊测试（低优先级） |
@@ -54,7 +54,7 @@
 | Q6.11 | Cordis 绑定生成 | 满足 | 生成器有单元测试，真实插件基线编译调用；外部新版本每晚用最新已发布的插件重新生成、编译、调用，只报告（F4，`nightly.yml` 的 `cordis-latest`，#190 → #429） |
 | Q6.12 | dylib 加载 | 满足 | Linux、macOS 在 PR 改 dylib 时和每晚运行；Windows（`dylib-windows.yml`）在每晚和发布门里运行（PR 上不跑，#569；ci.md §2）。加载前校验的对账见 Q5.3.6 |
 | Q6.13 | 节点互联、远程运行时、租约 | 部分 | 库级测试完整；两个独立宿主进程之间经 loopback 验证（S5，`nodes.rs`，#322、#336）：断网时进行中的调用失败一次、重连恢复、对端重启后拿到新租约、换 token 被拒、证书主机名不匹配与过期被拒；两个容器之间经真实网络（E12，#341 → #433，nightly 只报告）：非 loopback + TLS，200 ms 延迟 + 5% 丢包下调用成功、只执行一次、link 不断，断网时进行中的调用失败一次、心跳超时报告、退避上限内重连。缺：运行中吊销凭据（#273）；link 实际重试时序与稳定 60 s 后重置（E3）。租约、接管、重连与吊销有 TLA+ 模型（E4、E5，#210） |
-| Q6.14 | Cordis 挂载与 Cordis 节点 | 部分 | 以原生 Cordis 为参照的差分验证；边界规则 3、4、5、7 有跨进程测试（`boundary_rules.rs` 等，#283），测试发现的静默降级改为明确报错（#281、#282 → #337）。用 `rutis.json` 挂载已发布插件的黑盒场景 S6（`tests/e2e/tests/cordis.rs`，#190 → #429）：依赖 rutis 一侧服务的插件所做的调用与原生一致，服务撤回、恢复时按原生规则停止、重启，未捕获的异常明确报错；`rutis.json` 挂载的已发布插件之间按原生规则互用服务，提供的服务自动投到 rutis，probe 经这些服务的调用与原生一致（#428）；新发布的版本每晚跑一遍，只报告（F4）。缺：跨边界的 `serial` 在对侧也按 serial 执行，需要协议改动（#340）；`boundary/5.8` 部分验证 |
+| Q6.14 | Cordis 挂载与 Cordis 节点 | 部分 | 以原生 Cordis 为参照的差分验证；边界规则 3、4、5、7 有跨进程测试（`boundary_rules.rs` 等，#283），测试发现的静默降级改为明确报错（#281、#282 → #337）。用 `rutis.json` 挂载已发布插件的黑盒场景 S6（`tests/e2e/tests/install/cordis.rs`，#190 → #429）：依赖 rutis 一侧服务的插件所做的调用与原生一致，服务撤回、恢复时按原生规则停止、重启，未捕获的异常明确报错；`rutis.json` 挂载的已发布插件之间按原生规则互用服务，提供的服务自动投到 rutis，probe 经这些服务的调用与原生一致（#428）；新发布的版本每晚跑一遍，只报告（F4）。缺：跨边界的 `serial` 在对侧也按 serial 执行，需要协议改动（#340）；`boundary/5.8` 部分验证 |
 | Q6.15 | npm、PyPI、二进制、crates.io | 部分 | `install.yml`：npm、PyPI、release 二进制在干净目录安装运行，每晚五个平台，PR 上 linux-x64，发布前五个平台；发布后用注册表上的包跑文档示例（#193 → #254，#266 → #324）。缺：crates.io 与 Go 模块没有安装验证；Python 指南示例的标记（#266 (d)，等 #259） |
 | Q6.16 | `rutis-dev` dev 通道 | 不适用 | 0.19 删除 `rutis-dev`（#694） |
 
@@ -70,12 +70,12 @@
 | Q7.7 | 参照可再生 | 部分 | patch 参照文件有生成说明，CI 不核对 |
 | Q7.8 | 跳过必须说明 | 部分 | 只在部分平台运行的测试文件在 `cfg` 旁写原因，跳过的格子用 `ignore = "原因"`；一致性矩阵写在 ci.md §4（#176）；残余检查报告本平台未运行的项。`rutis-dev/tests/channel.rs` 的 `cfg(unix)` 没有写原因 |
 | Q8.1 | 三个层次 | 部分 | 规则层充分；组合层有黑盒 E2E 与故障注入（S2–S5、`fault_links.rs`）；环境层有支持矩阵与干净环境安装（S9）、真实网络（S5 容器 + netem，#433）；长时间运行（S8，#192） |
-| Q9.1.1 | 设计文档包含级别、风险、验收 | 部分 | 多数设计有验收节；PR 模板加了持久化格式与保证登记的检查项（#284、#276）；规范本节加了第 5 项（改了多方交互规则时写"模型检查"一节，或写明为什么不需要）。缺：设计文档没有标级别与风险；第 5 项的检查在 `model-pr.yml` 里跑（`tools/check-model-pr.mjs`），不在 `ci-ok` 里（§7.8） |
-| Q9.3.2 | 不兼容变化检测与跨版本相遇 | 部分 | `cargo semver-checks` 只提示；协议版本不匹配时说明升级哪一端（#335）；上一个发布版本（运行时、Go SDK、`rutis-host`、节点）与当前代码相遇，断言正常工作或在加载、连接时说明升级哪一端（`tests/e2e/tests/cross_version.rs`，完整运行，#209 → #426） |
-| Q9.4 | 保证登记 | 部分 | [登记表](guarantees.md)已建立（#276、#310，之后各 PR 顺带登记），测试注释写 `guarantee: <编号>`；0.10 作为基线，Q9.4.4 从 0.11 起执行（方案 Q3）。规则按条登记在[追踪表](formal-trace/README.md)：1825 行，359 已验证、423 部分验证、482 未验证（§7.6）。登记表本身覆盖 §6–§15 共 219 行（#181 已关闭） |
+| Q9.1.1 | 设计文档包含级别、风险、验收 | 部分 | 多数设计有验收节；PR 模板加了持久化格式与保证登记的检查项（#284、#276）；原 `model-pr.yml`（`tools/check-model-pr.mjs`）已在 #1372 退役。缺：设计文档没有标级别与风险 |
+| Q9.3.2 | 不兼容变化检测与跨版本相遇 | 部分 | `cargo semver-checks` 只提示；协议版本不匹配时说明升级哪一端（#335）；上一个发布版本（运行时、Go SDK、`rutis-host`、节点）与当前代码相遇，断言正常工作或在加载、连接时说明升级哪一端（`tests/e2e/tests/install/cross_version.rs`，完整运行，#209 → #426） |
+| Q9.4 | 保证登记 | 部分 | [核心承诺登记表](guarantees.md)已收缩为 40 条现行核心承诺（P0，#1372），CI 的 `check-guarantees.mjs` 做正向形式核对；原 1,825 行静态规则追踪表（`docs/formal-trace/`）与 `tools/formal-trace*.mjs` 已在 #1372 退役 |
 | Q10.2 | 支持矩阵最低与最新版本 | 满足 | Linux 任务用最低版本（Node 22、Python 3.12、websockets 15、Bun 1.4.0、Go oldstable），macOS、Windows 用最新版本；MSRV 1.88 由 `msrv` 任务验证（#204 → #256；ci.md §9）。运行时 × 通道 × 平台矩阵写在 ci.md §4，不运行的格子写原因（#176） |
 | Q11.3.2 | 不以覆盖率为门槛 | 满足 | — |
-| Q12.1 | 分级运行 | 部分 | PR 按改动选择；每晚（`nightly.yml`，main 有新提交时）运行全部任务、五平台安装（`install.yml`）、Windows dylib、MSRV、feature 组合、两机可复现，以及 `stress.yml`（内核多轮、多进程测试多轮 #245、两个浸泡、`rutis` 与 `rutis-bridge` 的 57 个 shuttle 模型每晚每个 100 万次迭代（`rutis-host`、`rutis-loader` 的 6 个不在 workflow 里）、九个模糊测试目标 #425、事件的全部放置 #464）；跨版本相遇（`ci.yml` 完整运行的 `e2e`，#209）、最新已发布 Cordis 插件的基线（只报告，#190）、S5 容器 + netem（只报告，#341 → #433）；每周依赖检查与 CI 度量。缺：每周的长时间宿主浸泡与基准测试（#192） |
+| Q12.1 | 分级运行 | 部分 | PR 按改动选择；每晚（`nightly.yml`，main 有新提交时）运行全部任务、五平台安装（`install.yml`）、Windows dylib、MSRV、feature 组合、两机可复现，以及 `stress.yml`（内核多轮、多进程测试多轮 #245、两个浸泡、四个 crate 全部 65 个 shuttle 模型每晚每个 100 万次迭代、九个模糊测试目标 #425、事件的全部放置 #464）；跨版本相遇（`ci.yml` 完整运行的 `e2e`，#209）、最新已发布 Cordis 插件的基线（只报告，#190）、S5 容器 + netem（只报告，#341 → #433）；每周依赖检查与 CI 度量。缺：每周的长时间宿主浸泡与基准测试（#192） |
 | Q12.3 | 按改动选择 | 满足 | `changes` 任务按改动打开开关；每晚 `nightly.yml` 在 main 有新提交时运行全部任务（`ci.yml` 的 `all`），也可以手动运行（#203 → #213、#369；ci.md §3）。发布前：release.md 第 2 步确认发布的提交上有通过的每晚运行；`release.yml` 自己调用完整 CI 见 CI 重新设计的第 3 步 |
 | Q12.4 | 取消被取代的运行 | 满足 | PR 上新推送取消旧运行（#224）。合并到 main 不再运行；每晚的运行检查上一次成功的每晚运行以来合并的所有提交，不被取消；失败时开问题单（标签 `ci`），写明失败的任务和提交范围（#369；ci.md §7） |
 | Q12.5 | 统一的合入条件 | 满足 | `ci-ok` 是唯一必需检查（#213；ci.md §5） |
@@ -131,15 +131,15 @@
 
 ### 2.3 现有测试
 
-计数方法：Rust 数 `#[test]` 与 `#[tokio::test]` 属性，Node / Bun 数 `test(` / `it(`，Python 数 `def test_`，Go 数 `func Test`，Kotlin 数 `@Test`，Swift 数 `func test`。**2026-11-15 重新统计**（基准 `origin/main` `1dd73888`）。行覆盖率一列仍是 2026-10-10 在两个平台上实测的值（#183，含 Rust 测试拉起的 Node / Python 子进程），之后没有重新测，只作量级参考。
+计数方法：Rust 数 `#[test]` 与 `#[tokio::test]` 属性（`tests/` 与 `src/` 都算，不含只由 `--cfg rutis_shuttle` 编译的文件），Node / Bun 数 `test(` / `it(`，Python 数 `def test_`，Go 数 `func Test`，Kotlin 数 `@Test`，Swift 数 `func test`；集成测试二进制数取 `cargo metadata` 的 `test` 目标，编译链接与 `target` 体积的前后测量见 §8.6。**2026-11-21 重新统计**（基准 `f4d453cb`，#1373 合并之后；括号里是 `399eef61` 同一口径的数，用来看 #1373 的增减）。行覆盖率一列仍是 2026-10-10 在两个平台上实测的值（#183，含 Rust 测试拉起的 Node / Python 子进程），之后没有重新测，只作量级参考。
 
 | 部分 | 测试 | 测试函数数 | 行覆盖率（2026-10-10） |
 | --- | --- | ---: | ---: |
-| 内核 `rutis` | 46 个文件：契约 `contract.rs`、Cordis 对拍 `parity.rs`、交错 `interleave.rs`、监听器表模型 `listener_table_model.rs` 等；8 个 doctest、4 个 `compile_fail` | 413 | 92.8% |
-| `rutis-bridge` | 83 个文件；channel / session / runtime / node 四套一致性套件；`fault` 装饰器；`trace_validation.rs`；两个浸泡测试 | 593 | 87.8% |
-| `rutis-loader` | 61 个文件；patch 合并以 cordis-plugin-include 为参照；各语言的行契约（`*_rows.rs`） | 335 | 89.8% |
-| `rutis-host` | 56 个文件，含 `tests/` 下的黑盒测试 | 291 | 69.8%（`main.rs` 0%） |
-| `tests/e2e` | 黑盒层，不依赖任何 rutis crate（Q7.6） | 91 | — |
+| 内核 `rutis` | 43 个文件，都是 `tests/core` 这一个二进制的模块：契约 `contract.rs`、Cordis 对拍 `parity.rs`、交错 `interleave.rs`、监听器表模型 `listener_table_model.rs` 等；8 个 doctest、4 个 `compile_fail` | 426 | 92.8% |
+| `rutis-bridge` | 63 个文件；channel / session / runtime / node 四套一致性套件；`fault` 装饰器；`trace_validation.rs`；两个浸泡测试；6 个集成测试二进制 | 595（#1373 前 758） | 87.8% |
+| `rutis-loader` | 64 个文件；patch 合并以 cordis-plugin-include 为参照；各语言的行契约（`*_rows.rs`）；11 个集成测试二进制 | 376 | 89.8% |
+| `rutis-host` | 41 个文件，含 `tests/` 下的黑盒测试；3 个集成测试二进制 | 321 | 69.8%（`main.rs` 0%） |
+| `tests/e2e` | 黑盒层，不依赖任何 rutis crate（Q7.6）；4 个集成测试二进制 | 91 | — |
 | dylib 工具链 | `tools/test-dylib*.sh`、`tools/test-sdk-bundle.sh`；两个 runner 比较 SDK 哈希 | — | — |
 | Node 包 | `node/*/test/`，48 个文件 | 268 | 86% |
 | Bun 包 | `bun/rutis-bun/test/`，23 个文件 | 159 | — |
@@ -151,11 +151,13 @@
 | 可控调度 | 四个 crate 共 65 个 shuttle 模型（内核 28、`rutis-bridge` 31、`rutis-host` 3、`rutis-loader` 3），`--cfg rutis_shuttle` 才编译（§7.3） | 65 | — |
 | 模糊测试 | `fuzz/fuzz_targets/`，9 个目标（§7.4）；另有 Go 原生 fuzz | 9 | — |
 
+2026-11-21（#1373）：Rust 集成测试按域合并为每 crate 1–11 个 `tests/<suite>/main.rs` 套件，独立 Cargo 集成测试二进制整个工作区 229 → 50（`rutis`、`rutis-bridge`、`rutis-loader`、`rutis-host`、`tests/e2e`、`rutis-dylib` 六个合计 205 → 26）；测试函数与断言不变，`cargo test --no-run` 的链接次数与 `target` 体积随之下降（§8.6 是前后测量）。
+
 0.11 以后新增、现在仍有效的几块（细节在 §4、§5、§7）：
 
 - 跨语言值类型（日期时间、二进制、Map、Set、大整数、Decimal、UUID，0.11）与七种语言的值往返属性测试；
 - 远程运行时拨出、接入点与 Swift / Kotlin、iOS / Android 应用托管（0.13–0.18）；
-- 四个 crate 的 65 个 shuttle 模型（内核 28），`stress.yml` 每晚把 `rutis` 与 `rutis-bridge` 的 59 个大规模运行；`fuzz/` 的第四个目标（错误图）；
+- 四个 crate 的 65 个 shuttle 模型（内核 28、`rutis-bridge` 31、`rutis-loader` 3、`rutis-host` 3），`ci.yml` 与 `stress.yml` 全部覆盖（#1372）；`fuzz/` 的第四个目标（错误图）；
 - `specs/` 从 2 个目录扩到 7 个目录、17 个模块、224 个配置；
 - trace validation 的第一块（会话通道，`trace_validation.rs`）；
 - 测试时钟（`virtual_clock_contract.rs`、`design-test-clocks-2026-10-11.md`）与上一个发布版本与当前代码相遇（`cross_version.rs`）。
@@ -180,10 +182,10 @@
 | `rutis-host` | `tests/` 下 8 个文件：信号、配置、`check`、常见错误输出、项目模板、持久化样本、link 状态、输出整行 | #216、#217、#284、#336、#339 |
 | 测试工具与真实运行时 | 同一份期望文件 `weather.expected.json`：真实运行时经 `session_matrix.rs`，Node、Python 测试工具各一个测试 | #298 |
 | 持久化样本 | `tests/fixtures/persisted/`：0.8.0、0.9.0、0.9.1、`rejected/` | #284 |
-| TLA+ | `specs/` 的 7 个模型目录、17 个模块、224 个配置（§7.2）。CI 的 `specs` 任务在改了 `specs/**` 的 PR 和每晚运行 | #222、#210，之后 #613 |
-| 保证登记表 | [guarantees.md](guarantees.md)：`core/`、`boundary/`、`instance/`、`bridge/`、`host/`、`dsh/`、`sdk/` 族；代码里 1287 处 `guarantee: <编号>` 标记（`tools/check-guarantees.mjs` 的计数）；规则追踪表 1825 行（§7.6） | #276、#310 → #634 |
+| TLA+ | `specs/` 的 7 个模型目录、17 个模块、224 个配置（默认跳过 95 个 `*-mut-*` 变异配置，跑 129 个，§7.2）。CI 的 `specs` 任务只在改了 `specs/**` 时触发（#1372） | #222、#210，之后 #613、#1372 |
+| 保证登记表 | [guarantees.md](guarantees.md) 已收缩为 40 条现行核心承诺（P0），由 `tools/check-guarantees.mjs` 做正向形式检查；原 1,825 行规则追踪表已退役（§7.6） | #276、#310 → #634 → #1372 |
 
-CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与最低版本、E2E、lint、macOS 与 Windows 的平台相关测试、Bun 与 Go 运行时、dylib、打包、semver、MSRV、feature 组合、可复现、7 个模型的 `specs` 任务）；`install.yml`（安装冒烟）；`nightly.yml`（每晚调用前面三个和 `stress.yml`，失败时开问题单）；`stress.yml`（每晚：内核多轮、多进程测试多轮、两个浸泡、`rutis` 与 `rutis-bridge` 的 57 个 shuttle 模型、9 个模糊测试目标、事件的全部放置）；`dylib-windows.yml`；`deps.yml`、`ci-stats.yml`（每周）。详见 [ci.md](ci.md)。CI 中仍然没有：actionlint、许可证检查。
+CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与最低版本、E2E、lint、macOS 与 Windows 的平台相关测试、Bun 与 Go 运行时、dylib、打包、semver、MSRV、feature 组合、可复现、7 个模型的 `specs` 任务）；`install.yml`（安装冒烟）；`nightly.yml`（每晚调用前面三个和 `stress.yml`，失败时开问题单）；`stress.yml`（每晚：内核多轮、多进程测试多轮、两个浸泡、四个 crate 的 65 个 shuttle 模型、9 个模糊测试目标、事件的全部放置）；`dylib-windows.yml`；`deps.yml`、`ci-stats.yml`（每周）。详见 [ci.md](ci.md)。CI 中仍然没有：actionlint、许可证检查。
 
 ## 3. 控制手段代号
 
@@ -228,7 +230,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | # | 可能出的问题 | 维度 | 影响 | 可能性 | 级 | 控制 | 阶段 | 现状 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | K1 | 生命周期规则不成立：清理执行零次或两次、依赖未齐就启动、驱逐顺序错 | 语义 | 高 | 中 | P0 | K（contract 65 条、parity 57 条）、U | PR | 有 |
-| K2 | 并发交错下的竞态：丢失唤醒、驱动退出竞态、尾链分叉 | 语义 | 高 | 中（历史上发生过 3 次） | P0 | SH（28 个模型跑内核自己的代码，不是副本）；多线程重复运行带种子 | PR（1000 次迭代）、nightly（每个模型 100 万次） | 有：`interleave.rs` 带种子、`stress.yml` 每轮换线程数与种子（#220）；`fiber/shuttle_tests.rs` 28 个模型覆盖 TransitionTask 的每次 join、`post_join` 退出竞态、并发 dispose、代次 marker 与 closing 的发布顺序、effect 登记与清理、在途监听器调用期间的卸载、并发子树关闭、root dispose 与 shutdown、依赖撤下、emit 链顺序、监听器表观察者、卸载取消当前代、重启发布新代次、root 关闭时它挂载的子节点、dispose 结果跨驱动退出（#1194）、依赖窗口里的重启、spawn 的任务、root 关闭与子节点挂载的准入、两个 fiber 调用的截止时间、重启输给 dispose、`Provided` 先于 `Removed`（#179 → #425、#622、#628）、三个 fiber 同时重启时 `FiberStatusChanged` 的投递顺序与锁外投递（#622）、挂载插件的清理 effect 与服务经真实的逆序 pass（#622）、方法登记过的 `Ctx` 所在行被卸载时另一线程同时登记（#622）。模型照代码建之后确认了 #619、#620 两个内核缺陷（已修），#1194 由 #1196 修好，模型 18 钉住它。缺：dylib 没有模型；会话层、事件宿主、运行时监督与宿主重载的模型在 §7.3 的另外三行，其中 `rutis-host`、`rutis-loader` 的还不在任何 workflow 里跑；尾链分叉（D31）仍只有 `dispatch_chain_probe.rs` |
+| K2 | 并发交错下的竞态：丢失唤醒、驱动退出竞态、尾链分叉 | 语义 | 高 | 中（历史上发生过 3 次） | P0 | SH（28 个模型跑内核自己的代码，不是副本）；多线程重复运行带种子 | PR（1000 次迭代）、nightly（每个模型 100 万次） | 有：`interleave.rs` 带种子、`stress.yml` 每轮换线程数与种子（#220）；`fiber/shuttle_tests.rs` 28 个模型覆盖 TransitionTask 的每次 join、`post_join` 退出竞态、并发 dispose、代次 marker 与 closing 的发布顺序、effect 登记与清理、在途监听器调用期间的卸载、并发子树关闭、root dispose 与 shutdown、依赖撤下、emit 链顺序、监听器表观察者、卸载取消当前代、重启发布新代次、root 关闭时它挂载的子节点、dispose 结果跨驱动退出（#1194）、依赖窗口里的重启、spawn 的任务、root 关闭与子节点挂载的准入、两个 fiber 调用的截止时间、重启输给 dispose、`Provided` 先于 `Removed`（#179 → #425、#622、#628）、三个 fiber 同时重启时 `FiberStatusChanged` 的投递顺序与锁外投递（#622）、挂载插件的清理 effect 与服务经真实的逆序 pass（#622）、方法登记过的 `Ctx` 所在行被卸载时另一线程同时登记（#622）。模型照代码建之后确认了 #619、#620 两个内核缺陷（已修），#1194 由 #1196 修好，模型 18 钉住它。缺：dylib 没有模型；会话层、事件宿主、运行时监督与宿主重载的模型在 §7.3 的另外三行，四个 crate 的全部 65 个模型现均已接入 `ci.yml` 与 `stress.yml`（#1372）；尾链分叉（D31）仍只有 `dispatch_chain_probe.rs` |
 | K3 | 事件顺序保证只成立一半：多个发射者各自的顺序、panic 后下一次仍投递 | 语义 | 中 | 中 | P1 | K | PR | 有（`event_order.rs`，#280） |
 | K4 | 写明"不保证"的行为被悄悄改变（D29 事件不按 isolate 过滤、D22 不检测依赖环） | 语义 | 中 | 低 | P2 | U（回归测试锁定当前行为） | PR | 部分：D29 有（#280）；D22 没有 |
 | K5 | 长寿 root 上反复创建销毁，内部表、任务数增长 | 残留 | 高 | 中 | P0 | U + R（断言任务数、表大小回到基线）；SK | PR、nightly | 部分：U + R 有（`instance_subtrees.rs` 任务数与容量，#286）；嵌入应用里反复创建关闭租户有 E（S7，nightly 3000 次，#191）；宿主级 SK 没有（#192） |
@@ -264,13 +266,13 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | EV2 | `emit` 的顺序在路径切换、过滤器等待、不可重入运行时扣住调用时被打破（已发生：#513、#527、#557、#519、#554） | 语义 | 高 | 中 | P0 | TLA；K；nightly `events-all`；TV（#624） | PR、nightly | 部分：`EventsEmit.tla` 的两个顺序性质通过，卸载丢弃排队 emit 有配置；`emit-python-deferred` 通过（`Defer = "nextRound"` 只把开始推到下一轮，模型本来就允许任意晚）；`before-future-reply` 以变异 `emit-mut-future-reply` 建（宿主对还在排队、调用尚未开始的 emit 先回复），违反 `EmitOrder`；`events.expected.json` 与 nightly 的 `events-all` 有。缺：Node 按 key 扣住的配置；事件宿主的 trace validation 未做 |
 | EV3 | 卸载或断开之后，已撤下的条目仍开始调用，或进行中的调用失败零次、两次；已卸载的行扣住队列（已发生：#536（#564 修复）、#587） | 语义、残留 | 高 | 中 | P0 | TLA；K；TV（#624） | PR | 部分：`EventsTable.tla` 的"只接受这一行当前登记"与 `table-reload`/`table-end-session` 配置；实现侧 `event_hub.rs` 的 `rows.ended` 按帧序（#587）、卸载丢弃排队 emit（#536）。缺：trace validation |
 | EV4 | 节点连接的提供与宣告：旧提供的条目残留，先于提供到达的宣告被撤下（已发生：#593；#435 的根因在宿主内的登记，由 `peer.rs` 的 `a_family_is_announced_only_with_its_offer` 覆盖） | 语义 | 中 | 中 | P1 | TLA（`EventsLink.tla`）；K（`crates/rutis-bridge/src/peer.rs`、`events.expected.json` 的 `node/` 用例、`node/rutis-runtime/test/cordis-events.test.mjs`） | PR | 部分：`EventsLink.tla` 检查只保留最高版本、旧提供按 epoch 撤下、先到的宣告保留；`events.expected.json` 有 5 个 `node/` 用例。缺：多对端与多跳不在模型里 |
-| EV5 | 同步分发（`bail`、`waterfall-sync`）、宿主自己的同步调用、每个调用一个线程的运行时（Go、Swift、Kotlin）让等待环漏检或误报（已发生：#537） | 语义 | 高 | 中 | P0 | TLA（`specs/cross-runtime-sync/`）；K（`crates/rutis-loader/tests/sync_cycles.rs`）；TV（#624） | PR | 部分：`cross-runtime-sync` 44 个配置含 `Threaded`（每调用一线程）与宿主发起的 `host-call`，`sync_cycles.rs` 有 Node / Python / Go / Swift 列；`cycle_among` 的差分属性测试（`waits.rs` 的 `cycle_among_agrees_with_the_models_graph` 与 `the_model_check_agrees_on_the_small_graphs`）与等待图 trace validation（`waits/trace.rs` 记录、`waits/trace/check.rs` 按 `RustSucc` 重放，在 `sync_cycles.rs`、`rpc_callbacks.rs` 上跑）已做。缺：`sync_cycles` 没有 Kotlin 列（Kotlin 要 JDK 17 与 `:rutis-conformance:fatJar`，#624） |
+| EV5 | 同步分发（`bail`、`waterfall-sync`）、宿主自己的同步调用、每个调用一个线程的运行时（Go、Swift、Kotlin）让等待环漏检或误报（已发生：#537） | 语义 | 高 | 中 | P0 | TLA（`specs/cross-runtime-sync/`）；K（`crates/rutis-loader/tests/lang/sync_cycles.rs`）；TV（#624） | PR | 部分：`cross-runtime-sync` 44 个配置含 `Threaded`（每调用一线程）与宿主发起的 `host-call`，`sync_cycles.rs` 有 Node / Python / Go / Swift 列；`cycle_among` 的差分属性测试（`waits.rs` 的 `cycle_among_agrees_with_the_models_graph` 与 `the_model_check_agrees_on_the_small_graphs`）与等待图 trace validation（`waits/trace.rs` 记录、`waits/trace/check.rs` 按 `RustSucc` 重放，在 `sync_cycles.rs`、`rpc_callbacks.rs` 上跑）已做。缺：`sync_cycles` 没有 Kotlin 列（Kotlin 要 JDK 17 与 `:rutis-conformance:fatJar`，#624） |
 | RL1 | 宿主与运行时之间的行生命周期：迟到的 `rows.ended`、拒绝、服务公告作用到别的代次；租约比行活得长（已发生：a88fb65b、54a7e824、d94aae9a、#247、#314、#372、#584、#191） | 语义、残留 | 高 | 中 | P1 | TLA（`specs/row-lifecycle/`）；K（各语言的行契约，`crates/rutis-loader/tests/*_rows.rs`） | PR | 部分：`RowLifecycle.tla` 36 个配置检查"一行最多一个代次在运行、迟到结束只结束自己的代次、租约不长于行、服务在提供方卸载前撤下"；各语言行契约有 Node / Python / Bun / Go / Swift。缺：`rows.schema` / `mount`、调用链、各语言卸载栈差异、shutdown 截止不在模型里；#1100 已定案（键每次装载新取）、#1101（卸载先于装载）已修（#1185），两个 issue 都已关闭 |
 | CL1 | 调用生命周期：取消之后被调用方可能回也可能不回（已成文，`SESS-61`），调用方的取消表只增不减；读线程写回在两端背压时可能互相卡死 | 语义、残留 | 高 | 中 | P1 | TLA（`specs/call-lifecycle/`）；K（`rpc_callbacks.rs`、`multihop.rs`） | PR | 部分：`CallLifecycle.tla` / `CallRelay.tla` 35 个配置把两种取消答复实现都验证为"不重复结算、不漏引用"，并证明读线程写回不死锁的前提（读线程不直接写）、中继逐跳传取消。缺：调用方的取消表可能只增不减，清理与取消确认未定（#1099）；中继的关闭、关闭后对侧继续读帧不在模型里 |
 | AH1 | 应用托管：`RutisApp` 的开始、停止不按调用顺序生效，停止后端口没有释放，再开始时拿到上一轮的状态（已发生：#519、#521、#532、#554） | 语义、残留 | 高 | 中 | P1 | SH：Kotlin 用 Fray（#630）；Swift 没有可控调度，用严格并发检查加 TSan（#630）；连接层用 TLA（`remote-lease`）；模拟器与设备上的测试在本地运行（[CI](ci.md) §12） | PR、设计 | 部分：`remote-lease` 的 `lease-app-restart` / `access-app-restart` 配置按"停止后再开始"建，`RutisApp` 的线程交错已在 f57b4138 修复；Kotlin 的 Fray 用例（§7.3）没有覆盖 `RutisApp` 的起停；Swift 的 TSan 任务跑 AppTests（§7.3）；iOS / Android 的应用托管测试只在本地跑 |
 | AH2 | Swift / Kotlin 的接管顺序、再拨规则与其他语言不一致 | 语义 | 中 | 中 | P1 | TLA 的对应表核对；K（#624） | PR | 部分：`specs/remote-lease/README.md` 的对应表已补 Swift / Kotlin；Kotlin 心跳起算点已修（#1181），模型按正确规则建，修复前的实现留作反例 `lease-mut-heartbeat-from-accept`。`sync_cycles` 没有 Kotlin 列（#624） |
-| RS1 | 二进制运行时（Go、Swift）的监督与宿主的重载、本地运行时监督：监督开始前的结束无界地留着，重启时旧进程没结束就启动新的，缺失的二进制每轮都重试，`dev` 重建失败时丢掉旧的构建，被移除的运行时等错了进程（已发生：#524、#563、#565、#566、57f536a0） | 语义、残留 | 中 | 中 | P1 | SH（抽出 Launcher 接缝之后用 shuttle，#622）；U（测试时钟） | PR | 部分：`crates/rutis-loader/tests/virtual_clock_contract.rs` 与 [测试时钟设计](design-test-clocks-2026-10-11.md) 覆盖计时规则；二进制运行时的重启、停止与安装由 `rutis-loader/src/runtime/binary/shuttle_tests.rs` 的 3 个模型检查，宿主等运行时自己的进程由 `rutis-host/src/restart/shuttle_tests.rs` 与 `rutis-host/src/host_shuttle_tests.rs` 的 3 个模型检查（#627，§7.3），这两个 crate 的模型不在任何 workflow 里跑。缺：`dev` 的重建、巡检与 dylib 仍只靠真实 Go / Swift 进程测 |
-| SV1 | 标记的服务：同一版本重建的 dylib 仍由旧构建提供，按名字调用时按错误的行选拦截器（已发生：#522、#531、#534） | 语义 | 中 | 低 | P1 | U；E | PR | 有：`crates/rutis-bridge/tests/marked_services.rs`、`crates/rutis-loader/tests/marked_services.rs` 覆盖标记服务的代次与拦截器选择；三个缺陷已修。缺：E2E 里没有专门的标记服务场景 |
+| RS1 | 二进制运行时（Go、Swift）的监督与宿主的重载、本地运行时监督：监督开始前的结束无界地留着，重启时旧进程没结束就启动新的，缺失的二进制每轮都重试，`dev` 重建失败时丢掉旧的构建，被移除的运行时等错了进程（已发生：#524、#563、#565、#566、57f536a0） | 语义、残留 | 中 | 中 | P1 | SH（抽出 Launcher 接缝之后用 shuttle，#622）；U（测试时钟） | PR | 部分：`crates/rutis-loader/tests/rows/virtual_clock_contract.rs` 与 [测试时钟设计](design-test-clocks-2026-10-11.md) 覆盖计时规则；二进制运行时的重启、停止与安装由 `rutis-loader/src/runtime/binary/shuttle_tests.rs` 的 3 个模型检查，宿主等运行时自己的进程由 `rutis-host/src/restart/shuttle_tests.rs` 与 `rutis-host/src/host_shuttle_tests.rs` 的 3 个模型检查（#627，§7.3），均已接入 `ci.yml` 与 `stress.yml`（#1372）。缺：`dev` 的重建、巡检与 dylib 仍只靠真实 Go / Swift 进程测 |
+| SV1 | 标记的服务：同一版本重建的 dylib 仍由旧构建提供，按名字调用时按错误的行选拦截器（已发生：#522、#531、#534） | 语义 | 中 | 低 | P1 | U；E | PR | 有：`crates/rutis-bridge/tests/session/marked_services.rs`、`crates/rutis-loader/tests/rows/marked_services.rs` 覆盖标记服务的代次与拦截器选择；三个缺陷已修。缺：E2E 里没有专门的标记服务场景 |
 
 ---
 
@@ -293,8 +295,8 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | A3 | 重新加载后旧代码仍在运行，或旧实例没有卸载 | 语义、残留 | 高 | 中 | P0 | E + R | PR | 有（S2，#253） |
 | A4 | 写入语法错误后 `dev` 崩溃，或旧版本停止服务 | 故障 | 中 | 高 | P1 | E（写坏文件，断言旧版本继续服务、输出 `cannot reload`） | PR | 有（S2，#253） |
 | A5 | 反复重新加载数百次后资源增长 | 残留 | 中 | 中 | P1 | E + R，循环 N 次 | nightly | 没有 |
-| A6 | `check` 误判：能运行的报错，或不能运行的通过 | 诊断 | 中 | 中 | P1 | G（一组正例和负例项目，对比输出和退出码） | PR | 有（`rutis-host/tests/check.rs`，#217；#258） |
-| A7 | 错误信息看不出是哪个文件、哪一行、哪个服务 | 诊断 | 中 | 高 | P1 | G（常见错误的输出快照）；DR | PR | 有（`rutis-host/tests/errors.rs`，#217） |
+| A6 | `check` 误判：能运行的报错，或不能运行的通过 | 诊断 | 中 | 中 | P1 | G（一组正例和负例项目，对比输出和退出码） | PR | 有（`rutis-host/tests/config/check.rs`，#217；#258） |
+| A7 | 错误信息看不出是哪个文件、哪一行、哪个服务 | 诊断 | 中 | 高 | P1 | G（常见错误的输出快照）；DR | PR | 有（`rutis-host/tests/config/errors.rs`，#217） |
 | A8 | Windows 上路径、venv（`Scripts\python.exe`）、换行解析错 | 兼容 | 中 | 中 | P1 | E 在 Windows 上运行 | PR | 有（S2 在 Windows，#323） |
 | A9 | 插件 API 版本不匹配时，错误信息不说明要升级什么 | 兼容、诊断 | 中 | 低 | P2 | U（两个 SDK） | PR | 有 |
 | A10 | 方法形状声明和实现不一致（声明 sync 却返回 Promise），测试工具没发现 | 语义 | 中 | 中 | P1 | U（测试工具严格模式） | PR | 有 |
@@ -315,7 +317,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | B2 | 收到 SIGINT / SIGTERM（Windows：Ctrl-C、Ctrl-Break、关闭控制台）时不执行清理；退出码不符合文档 | 残留 | 高 | 高（#174 已发生） | P0 | E + R（每种信号轮换） | PR | 部分：Unix 的 SIGINT、SIGTERM 有（#216）；Windows 的 Ctrl-Break 有（#277、#324）；Windows 的 Ctrl-C、关闭控制台没有 |
 | B3 | 宿主被 SIGKILL 后，运行时子进程成为孤儿 | 残留 | 高 | 中 | P0 | E + R（Unix 靠通道断开，Windows 靠 Job Object） | PR | 有：三个平台（`cross_language.rs`）；Unix 上事件循环不空、清理不返回的运行时也在截止时间内退出（#353、#354，`stray_runtime.rs`、`host_gone.rs`） |
 | B4 | 配置改坏后，旧的行被卸载、新的起不来 | 故障 | 高 | 中 | P0 | E（写入错误配置，断言旧版本继续服务）；loader 库级 K 已有 | PR | loader 有；`run` 运行中重新读配置（SIGUSR1、`--watch-config`，#274）全有或全无，E 见 `host/reload-config` |
-| B5 | `rutis.json` 解析问题：未知字段被静默忽略、相对路径基准错误、凭据环境变量优先级错误 | 语义、诊断 | 中 | 中 | P1 | U（每个字段）；FZ（配置文件，低优先级） | PR | 有（U，`rutis-host/tests/config.rs`，#217；#226）；FZ 没有 |
+| B5 | `rutis.json` 解析问题：未知字段被静默忽略、相对路径基准错误、凭据环境变量优先级错误 | 语义、诊断 | 中 | 中 | P1 | U（每个字段）；FZ（配置文件，低优先级） | PR | 有（U，`rutis-host/tests/config/config.rs`，#217；#226）；FZ 没有 |
 | B6 | 运行时包缺失、解释器找不到、端口被占、证书文件错误时，错误信息不足 | 诊断 | 中 | 高 | P1 | G（每种错误一个快照） | PR | 有（`errors.rs`，#217） |
 | B7 | 凭据出现在日志、错误信息、状态输出、trace 里 | 安全 | 高 | 低 | P1 | E 的公共断言：所有捕获输出中查不到 token 值 | PR | 有（E2E 残余检查，#221、#277；S5 #322） |
 | B8 | 无 TLS 的监听绑定到非回环地址 | 安全 | 高 | 低 | P1 | U | PR | 需核对 |
@@ -380,7 +382,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | E1 | 断网时进行中的调用报告成功，或被自动重试导致副作用执行两次 | 故障 | 高 | 中 | P0 | FI（`fault::drop_and_close` 在第 N 帧后断开，对端计数副作用） | PR | 有（`fault_links.rs` #285；S5 两个进程之间 #322） |
 | E2 | 半开连接没有在 30 s 内发现 | 故障 | 中 | 中 | P1 | FI（`half_open` + 暂停时钟） | PR | 有 |
 | E3 | 重连退避参数不符合文档（0.5 s 起、30 s 封顶、±20%、稳定 60 s 后重置；凭据被拒 30 s；不兼容停止） | 语义 | 中 | 中 | P1 | U（暂停时钟，精确断言每次间隔） | PR | 部分：`rutis-host/src/connect/dial.rs` 的测试覆盖退避序列（0.5 s 起、30 s 封顶、±20%、reset）、稳定 60 s 后重置、凭据被拒后 30 s（暂停时钟） |
-| E4 | 远程运行时接管时新旧租约同时存在；旧会话的迟到指令作用于新租约 | 语义 | 高 | 低 | P1 | TLA（设计）；K（`crates/rutis-host/tests/lease_e2e.rs`，Python、Go、Bun 三列） | 设计、PR | 有：TLA+（`specs/remote-lease/`，#210）检查接管时最多一个租约、接入点每个 id 最多一个实例、旧会话的指令不作用于新租约；K（`crates/rutis-host/tests/lease_e2e.rs`，Python、Go、Bun 三列） |
+| E4 | 远程运行时接管时新旧租约同时存在；旧会话的迟到指令作用于新租约 | 语义 | 高 | 低 | P1 | TLA（设计）；K（`crates/rutis-host/tests/dial/lease_e2e.rs`，Python、Go、Bun 三列） | 设计、PR | 有：TLA+（`specs/remote-lease/`，#210）检查接管时最多一个租约、接入点每个 id 最多一个实例、旧会话的指令不作用于新租约；K（`crates/rutis-host/tests/dial/lease_e2e.rs`，Python、Go、Bun 三列） |
 | E5 | 吊销凭据后仍能连接；握手进行中撤销注册，旧握手仍完成移交 | 安全 | 高 | 低 | P1 | K（`link.rs`）；TLA | PR | 部分：TLA+（#210）检查注册撤销后旧握手不移交；运行中吊销的身份层钩子（#273）在 0.19 删除（没有生产调用方），断开现有连接靠停掉那一行，换 token 要重启 rutis-host，S5 没有这一步 |
 | E6 | TLS 校验漏洞：证书过期、CA 不符、主机名不匹配时仍然连接 | 安全 | 高 | 中 | P0 | U（三种负向，Rust 和 Python 各自） | PR | 有（#297；S5 第 6 步 #322） |
 | E7 | WebSocket 升级请求畸形时监听方崩溃 | 安全、故障 | 高 | 中 | P0 | FZ | nightly | 有：FZ `websocket_upgrade`（tungstenite 握手与监听方对路径、bearer 令牌、子协议的读取），nightly 20 分钟（#179 → #425） |
@@ -410,7 +412,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | F5 | Node 进程因插件未捕获异常退出后，服务没有撤销，或依赖方没停下 | 故障 | 高 | 中 | P0 | K | PR | 有 |
 | F6 | 部署到别的目录后（`RUTIS_CORDIS_ROOT`）找不到运行时或插件 | 兼容 | 中 | 中 | P1 | E（构建后复制到另一目录运行） | 合并 | 没有 |
 | F7 | 无法绑定的成员没有在构建时报告 | 诊断 | 低 | 中 | P2 | G（构建警告快照） | PR | 需核对 |
-| F8 | 用 `rutis.json` 挂载（而不是库级）时行为不同 | 语义 | 中 | 中 | P1 | E（S6） | PR | 部分（S6，`tests/e2e/tests/cordis.rs`，#190 → #429）；发现的已发布插件之间不能按原生规则互用服务、服务到不了 rutis 已修复（#428） |
+| F8 | 用 `rutis.json` 挂载（而不是库级）时行为不同 | 语义 | 中 | 中 | P1 | E（S6） | PR | 部分（S6，`tests/e2e/tests/install/cordis.rs`，#190 → #429）；发现的已发布插件之间不能按原生规则互用服务、服务到不了 rutis 已修复（#428） |
 
 #### 场景 G：实现迁移（尝试 → 验证 → 固化）
 
@@ -521,7 +523,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | **X：测试工具与真实运行时比对** | A1 | Node、Python 有（#298） | Go `rutistest`、Bun 测试工具 |
 | **X：最新 Cordis 插件的 nightly 基线** | F4 | 有（`nightly.yml` 的 `cordis-latest`，只报告，#190 → #429） | — |
 | **FZ** | P2、E7、B5 | 有：会话帧、本地行分帧、错误图、WebSocket 升级请求（`fuzz/`，nightly，#179 → #425、#624） | 配置文件（B5，低优先级）、dylib 的目标文件解析（#631） |
-| **SH** | K2、RS1 | 有：内核 28 个、`rutis-bridge` 31 个、`rutis-host` 3 个、`rutis-loader` 3 个模型（§7.3），`stress.yml` 每晚把前两个 crate 的每个跑到 100 万次迭代；Python 的可步进事件循环；Node 的帧泵；Kotlin 的 Fray 用例；Swift 的 TSan | dylib 的模型（#622）；Go 的显式闸门（#630）；`rutis-host`、`rutis-loader` 的模型与 Kotlin 的 `frayTest` 不在 workflow 里跑 |
+| **SH** | K2、RS1 | 有：内核 28 个、`rutis-bridge` 31 个、`rutis-host` 3 个、`rutis-loader` 3 个模型（§7.3），四个 crate 全部 65 个模型均接入 `ci.yml` 与 `stress.yml`（#1372）；Python 的可步进事件循环；Node 的帧泵；Kotlin 的 Fray 用例（含 `RutisAppFrayTest`，按需工具箱）；Swift 的 TSan | dylib 的模型（#622）；Go 的显式闸门（#630）；Kotlin 的 `frayTest` 不在 workflow 里跑（按需） |
 | **TLA** | EV1–EV5、RL1、CL1、AH1、AH2、P10、C6、E4、E5 | 7 个目录、17 个模块、224 个配置（§7.2）；CI 的 `specs` 任务 | 逐条见 §7.2 的缺口一列 |
 | **TV** | EV2、EV3、EV5、AH2 | 会话通道的 trace validation（`trace_validation.rs`，#624）；等待图（`waits/trace.rs`、`waits/trace/check.rs`，#613） | 事件宿主的动作日志（#624）；接入点随 0.19 删除（#695）撤回，不适用 |
 | **KANI** | 值的范围与纯函数的边界 | 11 个 harness 在 `fuzz/kani/`：日期与时间的谓词与往返、boot blob 的 const ABI；2026-11-18 全部 `VERIFICATION:- SUCCESSFUL`（`fuzz/KANI-MIRI.md`） | 构造器本身连同 `format!` 的错误路径、`parse_boot`（`str::from_utf8`）、`boot_meta`/`is_sha256` 的 `&str` 包装；`unsafe` 的其余部分（#631） |
@@ -551,7 +553,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 
 ### 7.2 跨进程协议：TLA+
 
-`specs/` 有 7 个模型目录、17 个 `.tla` 模块、224 个配置（另有非模型的 `specs/config-schema/`）。CI 的 `specs` 任务（[CI](ci.md) §4）在改了 `specs/**` 的 PR 和完整运行（每晚、发布门）里把每个模型的全部配置跑一遍，与各目录的 `expected.txt` 比较。
+`specs/` 有 7 个模型目录、17 个 `.tla` 模块、224 个配置（另有非模型的 `specs/config-schema/`）。各目录的 `run.sh` 默认只跑正面不变式配置（129 个，跳过 95 个 `*-mut-*` 变异配置；修改模型时可传 `--mutations` 或指定配置名按需运行）。CI 的 `specs` 任务（[CI](ci.md) §4）仅在改了 `specs/**` 或手动运行时触发（#1372）。
 
 | # | 协议 | 目录 | 模块 | 配置 | 在穷举范围内证明的 | 现状与缺口 |
 | --- | --- | --- | --- | ---: | --- | --- |
@@ -570,8 +572,8 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 | --- | --- | --- |
 | 内核 | [`crates/rutis/src/fiber/shuttle_tests.rs`](../crates/rutis/src/fiber/shuttle_tests.rs) 的 28 个模型：TransitionTask 的每次 join、`post_join` 跨驱动退出、并发 dispose 恰好一次、代次 marker 先于 closing 发布、effect 登记与清理、在途监听器调用期间的卸载、并发子树关闭、root dispose 与 shutdown 共用一次关闭、依赖撤下、emit 链顺序、监听器表观察者、卸载取消当前代、effect 清理错误只报一次、多次完成、重启发布新代次、真实 fiber 树关闭、root 关闭时它挂载的子节点、dispose 结果跨驱动退出、依赖窗口里的重启、spawn 的任务在 shuttle 执行器上交错、root 关闭与子节点挂载的准入、两个 fiber 调用的截止时间、重启输给 dispose、`Provided` 先于 `Removed`、三个 fiber 同时重启时 `FiberStatusChanged` 的投递顺序（`core/D24a`）与锁外投递（`core/D5a`）、挂载插件的清理 effect 与服务经真实的逆序 pass（`MNT-6-4`）、方法登记过的 `Ctx` 所在行被卸载时另一线程同时登记（`MNT-11-9b`） | **有**：`stress.yml` 每晚每个模型 100 万次迭代，失败打印可重放的调度；`RUSTFLAGS="--cfg rutis_shuttle"` 才编译，普通构建不跑。#1194（干净的子 dispose 与根关闭竞争时，同一 transition 的 join 拿到 `Err(Closed)`）已由 #1196 修好，模型 18 钉住它 |
 | 会话与事件宿主（`rutis-bridge`，31 个模型） | [`pipe/spawn/shuttle_tests.rs`](../crates/rutis-bridge/src/pipe/spawn/shuttle_tests.rs) 的 8 个模型（子进程结束状态，#623）、[`session/rpc/shuttle_tests.rs`](../crates/rutis-bridge/src/session/rpc/shuttle_tests.rs) 的 6 个（会话的调用与引用表、回派调用的认领、事件操作的次序、future 的最后一个等待者，#628）、[`session/rpc/waits/shuttle_tests.rs`](../crates/rutis-bridge/src/session/rpc/waits/shuttle_tests.rs) 的 1 个（等待表的快速路径）、[`memory/shuttle_tests.rs`](../crates/rutis-bridge/src/memory/shuttle_tests.rs) 的 3 个（内存通道两个方向的关闭、发送、接收与丢弃）、[`events/hub/shuttle_tests.rs`](../crates/rutis-bridge/src/events/hub/shuttle_tests.rs) 的 3 个（事件宿主：监听者随行登记与卸载、emit 队列）、[`websocket/pipe/shuttle_tests.rs`](../crates/rutis-bridge/src/websocket/pipe/shuttle_tests.rs) 的 2 个（WebSocket 管道的阻塞侧）、[`runtime/projection/shuttle_tests.rs`](../crates/rutis-bridge/src/runtime/projection/shuttle_tests.rs) 的 2 个（服务投影）、[`pipe/lines/shuttle_tests.rs`](../crates/rutis-bridge/src/pipe/lines/shuttle_tests.rs) 的 1 个（行分帧的写端）、[`marked/shuttle_tests.rs`](../crates/rutis-bridge/src/marked/shuttle_tests.rs) 的 4 个（标记服务：先注册原生服务再注册名字、撤回反序且不留残余；被拒的 provide 不留东西；同名两次 provide 只剩一个服务；实例只认领一次名字、只释放一次，#622） | **有**（#622、#623、#628）：PR 的 `ci.yml` 每个模型每种调度器 1000 次迭代，`stress.yml` 每晚 100 万次 |
-| 运行时监督与宿主重载（`rutis-host`） | [`crates/rutis-host/src/restart/shuttle_tests.rs`](../crates/rutis-host/src/restart/shuttle_tests.rs) 的 2 个模型（退避的上限、被下一次启动接管的结束）、[`crates/rutis-host/src/host_shuttle_tests.rs`](../crates/rutis-host/src/host_shuttle_tests.rs) 的 1 个（重载移除运行时后等它自己的进程） | **有**（#627）：只在本地按 [CONTRIBUTING](../CONTRIBUTING.md) 跑；任何 workflow 都没有跑这 3 个模型 |
-| 二进制运行时（`rutis-loader`） | [`crates/rutis-loader/src/runtime/binary/shuttle_tests.rs`](../crates/rutis-loader/src/runtime/binary/shuttle_tests.rs) 的 3 个模型：重启等旧进程结束后才装新运行时、替换掉的二进制在旧运行时停下后才装、重启期间被要的行等新运行时 | **有**（#627）：只在本地按 [CONTRIBUTING](../CONTRIBUTING.md) 跑；任何 workflow 都没有跑这 3 个模型 |
+| 运行时监督与宿主重载（`rutis-host`） | [`crates/rutis-host/src/restart/shuttle_tests.rs`](../crates/rutis-host/src/restart/shuttle_tests.rs) 的 2 个模型（退避的上限、被下一次启动接管的结束）、[`crates/rutis-host/src/host_shuttle_tests.rs`](../crates/rutis-host/src/host_shuttle_tests.rs) 的 1 个（重载移除运行时后等它自己的进程） | **有**（#627、#1372）：PR 的 `ci.yml` 每个模型 1000 次迭代，`stress.yml` 每晚大规模运行 |
+| 二进制运行时（`rutis-loader`） | [`crates/rutis-loader/src/runtime/binary/shuttle_tests.rs`](../crates/rutis-loader/src/runtime/binary/shuttle_tests.rs) 的 3 个模型：重启等旧进程结束后才装新运行时、替换掉的二进制在旧运行时停下后才装、重启期间被要的行等新运行时 | **有**（#627、#1372）：PR 的 `ci.yml` 每个模型 1000 次迭代，`stress.yml` 每晚大规模运行 |
 | dylib | `rutis-dylib` 的加载与符号解析 | **无**（#622 的遗留项） |
 | Python | [`python/rutis/tests/scheduling.py`](../python/rutis/tests/scheduling.py) 的 `SteppedLoop`、`ScriptedChannel`：就绪回调只在测试推进时跑，时钟只随测试前进 | **部分**：用于调度与关闭相关的用例；控制的是抽出来的事件循环，不是整个运行时 |
 | Node / Bun | 可注入的帧泵（`node/rutis-runtime/test/frame-pump.test.mjs` 等） | **部分**：可以按测试的顺序推帧；没有用 `fc.scheduler` 生成调度 |
@@ -583,7 +585,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 
 | 区域 | 部件 | 手段 | 现状 |
 | --- | --- | --- | --- |
-| 内核 | 监听器表的登记、撤下、`prepend`、前缀、`once` 与四种分发 | PT | **有**：[`crates/rutis/tests/listener_table_model.rs`](../crates/rutis/tests/listener_table_model.rs) 用有序列表模型逐次对照（256 例，`PROPTEST_CASES`），失败打印种子与收缩后的操作序列 |
+| 内核 | 监听器表的登记、撤下、`prepend`、前缀、`once` 与四种分发 | PT | **有**：[`crates/rutis/tests/core/listener_table_model.rs`](../crates/rutis/tests/core/listener_table_model.rs) 用有序列表模型逐次对照（256 例，`PROPTEST_CASES`），失败打印种子与收缩后的操作序列 |
 | 会话 | 值往返（七种语言）、引用的授予与回滚、帧与值的编解码 | PT | **有**：`value_roundtrip.rs`、`grant_rollback.rs`、`session/protocol.rs`（后者也能在 Miri 下跑） |
 | 会话 | `cycle_among` 的环检测，与按 TLA 定义建全部边的朴素实现做差分 | PT | **有**（#613）：[`crates/rutis-bridge/src/session/rpc/waits.rs`](../crates/rutis-bridge/src/session/rpc/waits.rs) 的 `cycle_among_agrees_with_the_models_graph`（最多 20 跳的随机图、随机 profile 与入口，默认 256 例，`PROPTEST_CASES`）与 `the_model_check_agrees_on_the_small_graphs` |
 | 加载器、宿主、dsh | 编辑流水线、待保存队列与多写者 CAS、配置求值、profile 层合成 | PT | **无**（#631 并入的 #629） |
@@ -595,30 +597,22 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 
 | 对象 | 做法 | 现状 |
 | --- | --- | --- |
-| 会话通道 | `crates/rutis-bridge/tests/trace_validation.rs`：通道、帧与租约的步骤写成 trace，逐事件检查它是否被前面的事件允许（[会话追踪契约](formal-trace.md) §2–§4） | **有**（#624 第一块）：通道方向与结束、hello 只一次且最先、调用号与 `path`、答复至多一次、允许的悬空取消、租约的接管步骤 |
+| 会话通道 | `crates/rutis-bridge/tests/lang/trace_validation.rs`：通道、帧与租约的步骤写成 trace，逐事件检查它是否被前面的事件允许（[会话追踪契约](formal-trace.md) §2–§4） | **有**（#624 第一块）：通道方向与结束、hello 只一次且最先、调用号与 `path`、答复至多一次、允许的悬空取消、租约的接管步骤 |
 | 接入点（已撤回） | 对象在 0.19 删除（#695）：`AccessEvent` 日志、接入点与身份层吊销钩子一起删除；`AccessPoint.tla` 改为按 `rutis-host/listen` 建的最小模型，本侧只看到准入的结局 | **不适用**（#624 的接入点 TV 已撤回）：`trace_validation.rs` §3.8 的用例检查这一侧看到的 4003 吊销与 403 凭据拒绝，没有接入点自身的动作日志可对照 |
 | 等待图 | 记录 `waits.rs` 的六个操作与每次判定，对照 `CrossRuntimeSync.tla` | **有**（#613）：`waits/trace.rs` 记录、`waits/trace/check.rs` 按 `RustSucc` 重放；`sync_cycles.rs` 与 `rpc_callbacks.rs` 的真实运行上逐事件检查，改坏同一份日志必须报出 |
 | 事件宿主 | 用 `events-all` 运行中宿主的动作日志对照宿主模型 | **无**（#624 并入的 #616） |
-| 各语言运行时 | 一致性套件：`runtime_conformance`、`events_conformance`、`tracker_conformance`、`sync_cycles`、`host_gone` | **部分**：`sync_cycles` 有 Node / Python / Go / Swift 列，没有 Kotlin；`host_gone` 有 Node / Python / Go / Bun，没有 Swift / Kotlin（#624 未做：Swift 插件只在 macOS 上构建，Kotlin 要 JDK 17 与 `:rutis-conformance:fatJar`）；租约套件 `crates/rutis-host/tests/lease_e2e.rs` 有 Python、Go、Bun 列，同样缺 Swift、Kotlin；引用计数 PT 现在七种语言都有（`value_roundtrip.rs` 的 `*_releases_balance` / `*_reference_counts`，Go、Bun、Kotlin 只查本侧，#624）；授予与回滚的 PT 在 `grant_rollback.rs`（Rust 侧） |
+| 各语言运行时 | 一致性套件：`runtime_conformance`、`events_conformance`、`sync_cycles`、`host_gone` | **部分**：`sync_cycles` 有 Node / Python / Go / Swift 列，没有 Kotlin；`host_gone` 有 Node / Python / Go / Bun，没有 Swift / Kotlin（#624 未做：Swift 插件只在 macOS 上构建，Kotlin 要 JDK 17 与 `:rutis-conformance:fatJar`）；租约套件 `crates/rutis-host/tests/dial/lease_e2e.rs` 有 Python、Go、Bun 列，同样缺 Swift、Kotlin；引用计数 PT 现在七种语言都有（`value_roundtrip.rs` 的 `*_releases_balance` / `*_reference_counts`，Go、Bun、Kotlin 只查本侧，#624）；授予与回滚的 PT 在 `grant_rollback.rs`（Rust 侧） |
 | 测试工具与真实运行时 | `weather.expected.json`、`events.expected.json` 中不带 `tool: false` 的用例 | **部分**：Node、Python 测试工具与真实运行时对同一份期望文件；Go `rutistest` 已对照整份 weather；与运行时共用代码的工具（JS `events.mjs`、Python `Bus`、Go `internal/events`）可能与运行时同错 |
-| 模型对应表 | 每个模型 README 的"对应的设计和代码" | **有**：七个模型的 README 都用仓库全路径，`node tools/check-model-pr.mjs --list` 解析出 50 条、自测 8 个用例通过；只剩 `cross-runtime-sync` 的一行正文用短名（`waits.rs`） |
+| 模型对应表 | 每个模型 README 的"对应的设计和代码" | **有**：七个模型的 README 都用仓库全路径（原 `model-pr.yml` / `tools/check-model-pr.mjs` 已在 #1372 退役） |
 
-### 7.6 追踪表的统计（#634）
+### 7.6 规则追踪表（已退役，#1372）
 
-覆盖范围是"保证登记表 + 各协议规格的全部规则"。追踪表 1825 行：219 行登记表、54 行手写（`TRC` 44、`ECA` 10）、1552 行 #634 的规则清单（1368 条现行 + 184 条已取代）。状态：359 已验证、423 部分验证、482 未验证、61 明确不保证、296 已撤回、204 不单独计数。
-
-协议复核（1368 条现行）：179 已验证、364 部分验证、479 未验证、42 明确不保证、201 不单独计数，103 条按 0.19 / 0.22 删除的机制记已撤回；161 条有 `SESS-*` 锚点，261 条没有现行来源。其中 67 条按证据与变异从「未验证／部分验证」升到「已验证」（35 条是 2026-11-17 那批，32 条在那之后）。
-
-完成的标准是"应有形式化检查的规则全部已覆盖（并有变异或修复前的配置证明它不是空的），或写明理由改为其他手段；只靠测试的规则都有测试"（#612、#635）。按现在的统计差得远：479 条未验证。语义重抽已完成 `TRC` 与六个协议分区（规则文字仍是 issue 快照原文），剩下 219 行登记表与 10 行 `ECA` 没重抽。数字由 `node tools/formal-trace.mjs` 计算，不手写；逐条记录在[追踪表](formal-trace/README.md) §4 与[复核表](formal-trace/recheck-0.22.md)。
-
-按 B 口径（#622 原文的「手段」列）先收窄范围：21 条只有具名用例的规则（按编号拆开 22 条）逐条的手段决定在[手段复核](formal-trace/means-0.23.md)。第一批 7 条 loader／host 集成层规则（`loader/rows-gate-on-services a`、`b`、`loader/row-unload-leaves-nothing a`、`host/dev-reload b`、`MNT-5-3`、`MNT-5-7`、`MNT-11-4`）按 #622 完成条件第三项把手段改为**测试**并写明理由：内核式 shuttle 只能测到替身，这些规则的判据在真实子进程、进程身份与跨进程的租借上（§7.1「SH 证明不了」那一栏）。`MNT-11-4` 的「跟随替换」与「实例里的等待／停止」补了两处断言（`crates/rutis-loader/tests/row_inject_gate.rs`、`crates/rutis-loader/tests/instance_runtimes.rs`）。其余 15 条内核／事件规则留在下一个 PR；在那之前它们的手段列仍是 `SH`／`PT`，不写成「已覆盖」。
-
-第二批 15 条内核／事件规则落地在同一个手段复核文档：`core/D7a` 新增模型 28（内核自己的 `unload`：Unloading 先于清理、清理看到取消、LIFO、Disposed 最后），`core/D14a` 新增 `eviction_drains_every_consumer_before_the_provider`（两个消费者都回 Pending、清理先于提供方），`core/D7b` 的 update 那一半与其余确定性行为写「测试」并说明理由；`events/framework c`、`EVP-7.1-5` 以 K 为主证据，`instance/subtrees.5` 的手段列本来就写了测试，`EVP-12.1-6`、`EVP-12.1-10` 的 TV 那一半仍归 #624。内核 emit 链的 panic 模型没有写成：在 spawn 替身下驱动真实 emit 链时，同名两次 emit 的开始顺序在个别调度下反了；#1332 复现后定论为替身限制（scope 的任务在同一条 OS 线程上，spawn 窗口里跑完的任务会误置内核的 `DROPPED_INLINE`），真实执行器上不可见，因此 `core/D31b` 记为测试加宿主队列模型；根因、失败序列与数字写在[手段复核](formal-trace/means-0.23.md) §5。
+原 #634 建立的 1,825 行静态规则追踪表（`docs/formal-trace/`）与 `tools/formal-trace*.mjs`、`model-pr.yml` 已在 #1372 退役；`docs/guarantees.md` 收缩为 40 条现行核心承诺（#1376），四个 crate 的全部 65 个 shuttle 模型均已接入 `ci.yml` 与 `stress.yml`，TLA+ 常规运行默认跳过 95 个 `*-mut-*` 变异配置并仅在 `specs/**` 变动时触发；0.23 已跑通的 11 个 Kani harness 与 6 个 Kotlin Fray 用例保留为按需工具箱。
 
 ### 7.7 形式化手段覆盖不到的
 
 - 操作系统与平台：macOS 的 fork / CLOEXEC、Windows 的 TLS 与路径、CPython 与 V8 的行为差异 → 支持矩阵、端到端。
-- 计时与截止时间：问候截止时间、退避的 30 / 60 秒、被拒后的等待 → 虚拟时钟测试（[测试时钟设计](design-test-clocks-2026-10-11.md)、`virtual_clock_contract.rs`；退避翻倍、被拒后 30 秒重试与 60 秒重置在 `crates/rutis-host/src/connect/dial.rs` 的 `start_paused` 用例里，问候的 10 秒截止在 `crates/rutis-bridge/tests/session_plugin.rs`；#633 并入 #639，随 #639 关闭）。
+- 计时与截止时间：问候截止时间、退避的 30 / 60 秒、被拒后的等待 → 虚拟时钟测试（[测试时钟设计](design-test-clocks-2026-10-11.md)、`virtual_clock_contract.rs`；退避翻倍、被拒后 30 秒重试与 60 秒重置在 `crates/rutis-host/src/connect/dial.rs` 的 `start_paused` 用例里，问候的 10 秒截止在 `crates/rutis-bridge/tests/session/session_plugin.rs`；#633 并入 #639，随 #639 关闭）。
 - 资源上限与缓慢增长 → 残余检查（§5）与浸泡（S8）。
 - 测试设计造成的偶发失败、打包与 CI、CLI 与代码生成的逻辑错误。
 - 读代码就能看到的 `unsafe` 问题：`crates/rutis-dylib/src/unix.rs:47` 的 `CStr::from_ptr(libc::dlerror())` 没有空指针检查（同文件的 `find_symbol` 检查了）。
@@ -628,7 +622,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 ### 7.8 做法
 
 - 模型放在 `specs/<名字>/`：`.tla`、`.cfg`、`expected.txt`、`run.sh`、中英 README（对应哪份设计文档哪一节、做了哪些简化、检查了哪些不变式、变异与反例）。7 个模型目录都按此组织。
-- 设计改动涉及已建模的协议时，同一个 PR 里改对应的 `specs/` 目录；只改实现时，PR 描述写一行 `模型：<目录> 不涉及（原因）`（规范 Q9.1.1 第 5 项）。这条检查在 `model-pr.yml` 里跑（`tools/check-model-pr.mjs`），不在 `ci-ok` 里。
+- 设计改动涉及已建模的协议时，同一个 PR 里改对应的 `specs/` 目录（原强制 PR 描述格式的 `model-pr.yml` / `tools/check-model-pr.mjs` 已在 #1372 退役）。
 - trace validation 从会话通道开始（§7.5）；检查的规则来自[会话追踪契约](formal-trace.md)，不另写一份。
 - 时间：Spec 1（跨运行时同步）在 Bun 之前完成，Spec 2（远端租约）在 0.12 完成；事件、行生命周期、调用生命周期、节点托管行的模型在 0.22 之前完成（#613）。
 
@@ -638,7 +632,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 
 #### Spec 1：跨运行时同步调用与死锁策略（对应 P10、C6）
 
-**结果**（#208 → #222，2026-10-11）：模型在 [`specs/cross-runtime-sync/`](../specs/cross-runtime-sync/README.md)。选定策略 B：宿主跟踪跨会话的等待关系，转发会让等待成环时不转发，直接返回 `SyncWaitCycle`。结论写回多语言设计 §九。实现是 #228 → #261：帧上的 `sync` 字段，`sync-wait`、`sync-stack` 能力；测试在 `rpc_callbacks.rs`、`rutis-loader/tests/sync_cycles.rs`。实现时定的两点：未声明可重入的运行时按不可重入处理；未声明 `sync-wait` 的运行时不在检测范围内（不误报）。
+**结果**（#208 → #222，2026-10-11）：模型在 [`specs/cross-runtime-sync/`](../specs/cross-runtime-sync/README.md)。选定策略 B：宿主跟踪跨会话的等待关系，转发会让等待成环时不转发，直接返回 `SyncWaitCycle`。结论写回多语言设计 §九。实现是 #228 → #261：帧上的 `sync` 字段，`sync-wait`、`sync-stack` 能力；测试在 `rpc_callbacks.rs`、`rutis-loader/tests/lang/sync_cycles.rs`。实现时定的两点：未声明可重入的运行时按不可重入处理；未声明 `sync-wait` 的运行时不在检测范围内（不误报）。
 
 **为什么先做**：多语言设计 §九 写明这个问题没有定论。Node 运行时不可重入，Python 可重入，两个 Node 运行时交叉同步调用会卡死。接入第三种语言（Swift、Go，或 Bun #194）前必须选定策略。卡死只在特定交错下出现，测试很难稳定碰到。
 
@@ -665,7 +659,7 @@ CI：`ci.yml`（PR 按改动选择任务，每晚全部运行；Linux 全量与�
 
 TLC 找到过两处握手期间吊销身份仍建立会话，已修复（#432）；身份吊销（#273）在 0.19 删除，对应的性质、配置与测试随之删除。§4.4 的接管顺序、注册代次复核、按连接读帧、停止时取消重试与模型一致。两个控制方配置同一个运行时（或两个拨出方同一个 id）时会互相顶掉，靠退避放慢（拨出稿 §六 已写明）；模型里活性成立是因为重连次数有限。CI：`specs` 任务（[CI](ci.md) §4）。
 
-**为什么做**：远程设计 §4.4 规定了接管顺序（鉴权 → 关闭旧会话 → 清理旧租约 → 回应新 hello）；网络栈设计规定了注册代次、握手期间撤销、迟到结果不得交付。现有的 `leases.rs`、`link.rs` 只覆盖构造得出来的时序（`leases.rs` 已在 #695 删除，由 #1113 的 `crates/rutis-host/tests/lease_e2e.rs` 接替）。
+**为什么做**：远程设计 §4.4 规定了接管顺序（鉴权 → 关闭旧会话 → 清理旧租约 → 回应新 hello）；网络栈设计规定了注册代次、握手期间撤销、迟到结果不得交付。现有的 `leases.rs`、`link.rs` 只覆盖构造得出来的时序（`leases.rs` 已在 #695 删除，由 #1113 的 `crates/rutis-host/tests/dial/lease_e2e.rs` 接替）。
 
 **模型**
 
@@ -719,6 +713,7 @@ TLC 找到过两处握手期间吊销身份仍建立会话，已修复（#432）
 | macOS、Windows 上跑和平台有关的测试：先加入 `value_roundtrip`、`fault_links`，再改为默认全部测试文件、只排除与平台无关的（`PURE_TESTS_*`） | Q10.2、Q7.8 | #313、#328 |
 | 每晚 `stress.yml` 增加 `multiprocess` 任务：bridge、loader 的多进程测试重复多轮 | Q7.3 | #245 |
 | 自托管 runner：`dylib-macos`、`sdk-repro-macos` 等 macOS 任务，以及与操作系统无关的任务（`links`、`js-py`、`msrv`、`checks`、`release-dry-run`、`semver-rutis`、`changes`、`ci-ok`）默认跑在自托管 macOS 上（仓库变量 `MACOS_RUNNER`、`GATE_RUNNER` 可切回）；Linux 任务、`runtimes-windows` 可由 `LINUX_RUNNER`、`WINDOWS_RUNNER` 切到自托管（默认仍是 GitHub 的 runner） | Q12.6.2 | #333、#348、#350 |
+| 普通 PR 关键路径减重：与操作系统无关的任务搬回 Linux，不再占 macOS 槽位；`rust` 与 `rust-runtimes` 并行；补齐 Gradle 缓存；PR 上不再重复打 Kotlin fatJar、不再跑 `js-py` 已覆盖的 Node/Python 单测；Nightly、Stress 按频率分层 | Q12.2、Q12.6、Q12.7 | #1375 |
 
 `network-macos` 也在自托管的 macOS 机器上跑（仓库变量 `NETWORK_MACOS_RUNNER`；#287 由 #344 修复后切过来，ci.md §10）。
 
@@ -742,9 +737,44 @@ TLC 找到过两处握手期间吊销身份仍建立会话，已修复（#432）
 | 条款 | 差距 |
 | --- | --- |
 | Q12.4 | ~~main 上按 ref 分组，不是每次合并都有自己的完整结果~~：规范改为由每晚的运行检查上一次以来的所有提交（#369），已满足 |
-| Q12.6 | 普通代码 PR 的中位时间 15.6 分钟（§8.3），目标 10 分钟；需要自托管 runner 稳定后的一周数据再判断 |
+| Q12.6 | 普通代码 PR 的旧中位时间是 15.6 分钟（§8.3）；#1375 之后首个普通代码 PR 实测 10.0 分钟（§8.5），达到目标；样本只有一次，继续用 `ci-stats` 跟踪 |
 | Q12.7 | 完整运行中单机与两机两种可复现检查并存 |
 | Q12.1 | 旧记录曾写“每晚缺 TLC”，但当前 CI 在修改 `specs/**` 的 PR 上运行 `specs`；nightly 仅在相应路径有变更时运行（或 workflow 配置等全量触发路径有变更），周一的 weekly run 才无条件运行全部现有模型。仍需把完整模型矩阵、trace validation 和跨语言一致性统一纳入每日/发布前报告。每周还缺更长时间的宿主浸泡与基准测试（一小时的宿主浸泡 S8 已进每晚，#192）。真实网络（S5 容器 + netem）已进每晚（只报告，#341 → #433），最新 Cordis 插件基线也已进每晚（只报告，#190 → #429）；模糊测试与既有模型已进 stress/nightly（#179 → #425） |
+
+### 8.5 测量（2026-11-20，#1375 之后的首个普通代码 PR）
+
+#1384 是 #1375 合并后第一个普通代码 PR（只改 `node/**`）。运行 `44772162074`：从推送到出结果 **10.0 分钟**（16:19:07 → 16:29:07），达到 10 分钟目标，39 个检查全部通过。
+
+| 任务 | 执行时间 |
+| --- | ---: |
+| `rust` | 9.6 min |
+| `rust-runtimes` | 8.4 min |
+| `network-macos` | 5.9 min |
+| `runtimes-windows` | 5.6 min |
+| `e2e`、`js-py`、`lint` | 2.1–2.2 min |
+| 其余任务 | < 1 min |
+
+- 与 §8.3 相比，普通 PR 不再因为 OS 无关任务占着 macOS 槽位而排队 15–45 分钟。
+- 关键路径现在由 `rust` 决定；#1373 合并集成测试二进制后的编译链接与 `target` 体积见 §8.6。
+- 样本只有一次，结论是“目标可以达到”，中位数仍需用 `node tools/ci-stats.mjs` 累积。
+
+### 8.6 测量（2026-11-21，#1373 合并集成测试二进制的前后）
+
+方法：同一台机器（32 核，rustc 1.98.1），关掉本机构建缓存，两份代码各用一个空的 `CARGO_TARGET_DIR` 跑 `cargo test --workspace --no-run --timings`。时间是从开始到结束的实际耗时；`target` 体积是构建完后的 `du -sb`；单元时间取 `--timings` 里每个 rustc 单元（编译 + 链接）自己的时长之和，各单元并行，所以和不是墙钟。前后各一个样本，同一台机器、同一时段。
+
+| 项 | `399eef61`（#1373 之前） | `f4d453cb`（#1373 之后） | 变化 |
+| --- | ---: | ---: | ---: |
+| 集成测试二进制（整个工作区） | 229 | 50 | −78% |
+| 集成测试二进制（六个 crate） | 205 | 26 | −87% |
+| `cargo test --workspace --no-run` | 99 s | 53 s | −46% |
+| `target` 体积 | 45.3 GiB | 21.2 GiB | −53% |
+| rustc 单元时间之和：测试目标 | 1,755 s | 291 s | −83% |
+| rustc 单元时间之和：全部单元 | 2,733 s | 938 s | −66% |
+
+- 六个 crate 逐个：`rutis` 34 → 1、`rutis-bridge` 58 → 6、`rutis-loader` 56 → 11、`rutis-host` 36 → 3、`tests/e2e` 19 → 4、`rutis-dylib` 2 → 1；其余 crate（`rutis-agent`、`rutis-dsh`、`examples`、`dsh-baseline`）不变，合计 229 → 50。
+- `--timings` 不把编译和链接分开：测试目标那 1,755 → 291 s 是每个测试二进制编译加链接的合计，减少的部分主要是少链接 179 个二进制、少编译同名测试 crate。
+- `target` 体积少的一半来自同一处：每个测试二进制都单独链进一份 `libstd`、`rutis` 与测试框架的调试信息。
+- 本地收益只在干净构建时完整出现，增量构建本来就不重编没变的单元；CI 上带 `Swatinem/rust-cache` 的作业按单元命中，少的单元直接不跑。
 
 ## 9. 计划
 
@@ -809,10 +839,10 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 | 宿主级浸泡（S8） | L1、L3、L4 | #192 → #431。已完成（0.12）：每晚三个平台；发现并修复 Python 运行时在宿主被 `kill -9` 后不退出 |
 | S6 接入 Cordis 插件；最新 Cordis 插件 nightly 基线 | F8、F4 | #190 → #429。已完成（0.12）；发现的缺口 #428 已修复（0.12） |
 | S7 Rust 嵌入与多租户 | D2、D3、D5 | #191 → #430。已完成（0.12）：发现并修复语言行的投影任务与导出槽泄漏 |
-| 上一版运行时 vs 当前宿主 | J2、E13、P8 | #209 → #426。已完成（0.12）：`tests/e2e/tests/cross_version.rs`，上一个发布版本由 npm 上的版本推出，在 `ci.yml` 完整运行（每晚、发布门）的 `e2e` 任务里跑；没有发现加载后才出错或挂起的组合 |
+| 上一版运行时 vs 当前宿主 | J2、E13、P8 | #209 → #426。已完成（0.12）：`tests/e2e/tests/install/cross_version.rs`，上一个发布版本由 npm 上的版本推出，在 `ci.yml` 完整运行（每晚、发布门）的 `e2e` 任务里跑；没有发现加载后才出错或挂起的组合 |
 | TLA+ Spec 2 | E4、E5 | #210 → #432。已完成（0.12）：两个模型，CI `specs` 任务；找到并修复两处握手期间吊销仍建立会话 |
 | Bun 运行时按 Q6.8 准入（B2、B3） | C10 的 Bun 变体 | #194 → #200；远程监听与拨出 #402；#236 → #261。已完成 |
-| S5 nightly：两个容器、非 loopback + TLS、netem | E12 | #341 → #433。已完成（0.12）：`tests/e2e/tests/netem.rs`，`netem.yml`，每晚只报告；发现并修复 Python `listen:` 连着控制方时 Ctrl-C 不退出、SIGTERM 不清理；断网时 B 打印 websockets 的 traceback（#434） |
+| S5 nightly：两个容器、非 loopback + TLS、netem | E12 | #341 → #433。已完成（0.12）：`tests/e2e/tests/soak/netem.rs`，`netem.yml`，每晚只报告；发现并修复 Python `listen:` 连着控制方时 Ctrl-C 不退出、SIGTERM 不清理；断网时 B 打印 websockets 的 traceback（#434） |
 | 值的跨语言一致：Python `datetime` 按引用传、Go 结构体绕过检查、Python dict 删 undefined 键 | P7、A1 | #355 → #410、#412、#413。已完成（0.11） |
 | 跨语言传递日期时间、二进制、Map、Set、大整数、Decimal、UUID | P7、A1 | #308、#360 → 方案 #404、#414，实现 #406、#415、#410、#412、#413。已完成（0.11） |
 | 运行中吊销对端凭据，不重启进程；完成后 S5 加一步 | E5 | #273 → #424。已完成机制（0.12）：身份层的吊销钩子与库级测试；rutis-host 没有触发方式，S5（loopback 与容器版 #433）都没有这一步，留给管理服务 |
@@ -831,12 +861,12 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 | --- | --- | --- |
 | 协议基线与规则追踪 | #635、#634 | 已关闭（2026-11-16，COMPLETED）：会话协议规格第一版（`docs/protocol-session.md`）与行协议规格第一版（`docs/protocol-rows.md`）已写入；规则追踪表 1825 行（含 1368 条协议规则，§7.6）。未知字段已定：拒绝但只失败该调用（`bad-frame`），七种运行时都已实现并进 CI |
 | 事件、调用、生命周期模型 | #613 | 已关闭（2026-11-16，COMPLETED）：7 个模型目录、17 个模块、224 个配置：`cross-runtime-sync`、`remote-lease`、`event-close`、`events` 四模块、`row-lifecycle`、`call-lifecycle`、`peer-rows`；逐目录的现状与缺口见 §7.2。模型发现的 bail/async/取消表/peer row 键等已转 issue 或实现修复 |
-| Rust 实现交错 | #622 | 已关闭（2026-11-16，COMPLETED）：内核 28 个 shuttle 模型通过（§7.3）：#1025 的 marker 发布、`Entry::live`、effect 登记与清理、在途卸载、并发子树关闭、root dispose/shutdown、依赖撤下、emit 链、监听器表、重启发布新代次、真实 fiber 树、子节点挂载、dispose 结果跨驱动退出、依赖窗口里的重启、spawn 的任务、截止时间；7 个确定性竞态用例。会话层与事件宿主的 30 个模型（`rutis-bridge`）、运行时监督与宿主重载的 3 个（`rutis-host`）、二进制运行时重启的 3 个（`rutis-loader`）也已合入（#622、#627、#628）；`interleave.rs` 的顺序参考模型已合入（#1190）；#1194 由 #1196 修好。待补：dylib；`rutis-host`、`rutis-loader` 的模型不在任何 workflow 里跑 |
+| Rust 实现交错 | #622 | 已关闭（2026-11-16，COMPLETED）：四个 crate 共 65 个 shuttle 模型通过（§7.3：内核 28、`rutis-bridge` 31、`rutis-host` 3、`rutis-loader` 3，#622、#627、#628），现已全部接入 `ci.yml` 与 `stress.yml`（#1372）；`interleave.rs` 的顺序参考模型已合入（#1190）；#1194 由 #1196 修好。待补：dylib |
 | 非 Rust 运行时调度 | #630 | 已关闭（2026-11-16，COMPLETED），首块完成：Node 帧泵 4 个用例、Python 的 `SteppedLoop`；Bun 只有现状盘点；Kotlin 的 Fray 用例与 Swift 的 TSan 后来补上（§7.3）；Go 仍没有可控调度 |
 | trace 与一致性 | #624 | 已关闭（2026-11-16，COMPLETED），首块完成：Rust 通道/帧验证器 23 个用例（引用计数、错误图、调用范围、上限、替换/重连分类）；租约套件补了 Go、Bun 列（Python、Go、Bun 三列）；接入点 TV 随 0.19 删除（#695）撤回，不适用；事件宿主的动作日志、`sync_cycles` 的 Kotlin 列与 `host_gone` 的 Swift / Kotlin 列待补（理由见 §7.5）；等待图已做（#613，§7.5） |
 | 属性、模糊、Kani/Miri | #631 | 已关闭（2026-11-16，COMPLETED），首块完成：引用授予回滚 6 个用例、值/帧/坏帧属性 5 个（proptest + corpus 重放）、监听器表模型属性；cargo-fuzz 实际跑 4 个目标无 crash；Miri 跑了会话帧与值路径（无 UB）；Kani 6 个 harness 没有结论（0.68.0 不收敛），不写成通过（`fuzz/KANI-MIRI.md`）。服务槽与五种分发的参考模型已合入（#1200：`crates/rutis/src/registry/prop_tests.rs`、`crates/rutis/src/bus/prop_tests.rs`） |
-| 一致性与普通测试 | #639 | 已关闭（2026-11-15，COMPLETED）：按追踪表补的一致性用例分批合入，虚拟时钟计时用例在 `rutis-host/src/connect/dial.rs`、`rutis-bridge/tests/session_plugin.rs` 里（§7.7）；追踪表的状态仍按复核结论计（§7.6），`M1-13-3` 等行仍记未验证 |
-| 统一收口 | #634 | 已关闭（2026-11-16，COMPLETED）：追踪表 1825 行（含 1368 条协议规则），`node tools/formal-trace.mjs --check` 零问题，rule tracker 检查已进 CI；协议规则已按 0.22 来源复核（§7.6、[复核表](formal-trace/recheck-0.22.md)），但规则文字仍是 issue 快照原文，没有按现行规格重写 |
+| 一致性与普通测试 | #639 | 已关闭（2026-11-15，COMPLETED）：按追踪表补的一致性用例分批合入，虚拟时钟计时用例在 `rutis-host/src/connect/dial.rs`、`rutis-bridge/tests/session/session_plugin.rs` 里（§7.7）；追踪表的状态仍按复核结论计（§7.6），`M1-13-3` 等行仍记未验证 |
+| 统一收口 | #634 | 已关闭（2026-11-16，COMPLETED）：原 1,825 行静态追踪表与 `tools/formal-trace*.mjs` 已在 #1372 退役，改为精简的 40 条核心承诺正向形式检查 |
 
 八个 issue（#613、#622、#624、#630、#631、#634、#635、#639）都已关闭；表中列出的缺口由 #776 与残余的 #1270–#1274 跟踪。
 
@@ -870,7 +900,7 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 | --- | --- | --- |
 | 覆盖率门槛 | 不采用 | 覆盖率只说明代码被执行过，不说明结果被检查；设门槛会诱导出只为提高数字的测试。§2.3 的覆盖率只作量级参考 |
 | 变异测试设门槛 | 不采用 | 运行耗时数小时；门槛需要有人持续处理存活的变异体。TLA 的"每个性质一个变异"是模型内部的做法，不是这条 |
-| 内核 proptest 状态机 | 采用 | 监听器表已有 model-based 属性测试（`crates/rutis/tests/listener_table_model.rs`）；fiber 生命周期的顺序操作批次在 `interleave.rs`（带种子），参考模型已在 #1190 合入。Bug A 用顺序操作批次就能触发，这一条不再以"与契约测试重叠"为由排除 |
+| 内核 proptest 状态机 | 采用 | 监听器表已有 model-based 属性测试（`crates/rutis/tests/core/listener_table_model.rs`）；fiber 生命周期的顺序操作批次在 `interleave.rs`（带种子），参考模型已在 #1190 合入。Bug A 用顺序操作批次就能触发，这一条不再以"与契约测试重叠"为由排除 |
 | 有界模型检查（Kani） | 部分采用 | 11 个 harness 在 `fuzz/kani/`，覆盖日期与时间的谓词和往返、boot blob 的 const ABI（#1271）；2026-11-18 全部 `VERIFICATION:- SUCCESSFUL`（`fuzz/KANI-MIRI.md`）。构造器本身连同错误消息、`parse_boot`、`boot_meta`/`is_sha256` 的 `&str` 包装仍无结论；`unsafe` 与 dylib 的其余部分仍在 #631 |
 | Miri | 部分采用 | 用在会话帧与值路径：`fuzz/miri/` 按固定输入跑 30 个（13 帧、1 个超深嵌套、9 个分帧种子、7 个错误图），无 UB；`session/protocol.rs` 的属性测试在小例数下也在 Miri 里跑（记录里的一次 122 s）。不覆盖 tokio、网络与文件，因此不用于 dylib |
 | ASan | 不采用 | `unsafe` 集中在 dylib 加载和进程启动（FFI 与系统调用），没有能跑 ASan 的 Rust 侧代码；dylib 的内存问题由 Miri 的范围与端到端覆盖 |
@@ -878,9 +908,9 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 | loom 穷举 | 不采用 | shuttle 已覆盖内核的 27 个模型，loom 需要更大的代码改造；shuttle 发现问题但无法稳定复现时再考虑 |
 | SDK 各自运行通道契约、跨语言帧标准样本 | 不采用 | 与 Rust 驱动的一致性套件重叠；非法帧的部分已并入 P3 与 `malformed` 矩阵 |
 | `cargo public-api` | 不采用 | 与 `cargo semver-checks` 重复 |
-| TLA+ trace validation | 采用 | 重新考虑的条件（spec 与实现多次不一致）已满足：会话通道的验证器已落地（`crates/rutis-bridge/tests/trace_validation.rs`，#624），等待图也已落地（#613）；接入点 TV 随 0.19 删除（#695）撤回（§7.5），事件宿主的动作日志按 §7.5 待补。规则来自[会话追踪契约](formal-trace.md) |
+| TLA+ trace validation | 采用 | 重新考虑的条件（spec 与实现多次不一致）已满足：会话通道的验证器已落地（`crates/rutis-bridge/tests/lang/trace_validation.rs`，#624），等待图也已落地（#613）；接入点 TV 随 0.19 删除（#695）撤回（§7.5），事件宿主的动作日志按 §7.5 待补。规则来自[会话追踪契约](formal-trace.md) |
 | TLA+ 用于内核状态机 | 不采用 | 单进程，历史问题都在实现层；进程内并发用 shuttle（§7.3） |
 | CI 上的性能回归阈值 | 不采用 | CI 机器噪声超过 15%，会反复误报；性能目前不是承诺。有固定基准机器时再考虑 |
 | 磁盘满、fd 上限、OOM 注入 | 不采用 | §4 中对应的风险都是低可能性；用户报告相关问题时再考虑 |
-| 登记表从文档自动抽取、CI 强制核对 | 部分采用 | 追踪表的证据检查、编号与词汇检查已在 CI（`node tools/formal-trace.mjs --check`）；登记表本体仍手写，正则抽取误报多 |
+| 登记表从文档自动抽取、CI 强制核对 | 不采用 | 原内容级规则追踪表与 `tools/formal-trace*.mjs` 已在 #1372 退役；`tools/check-guarantees.mjs` 仅对 40 条核心承诺做轻量正向形式核对（#1376） |
 | 端到端场景的 TOML DSL | 不采用 | 场景数量少，用 Rust 直接写更简单；场景超过 15 个，或非 Rust 贡献者需要写场景时再考虑 |

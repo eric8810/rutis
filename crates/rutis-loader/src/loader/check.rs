@@ -8,6 +8,7 @@ use std::sync::Arc;
 use crate::patch::Layer;
 use crate::resolver::{Declared, Resolved};
 use crate::LoaderError;
+use rutis::events::Mode;
 use rutis::ConfigIssue;
 
 use super::Loader;
@@ -87,6 +88,9 @@ pub struct RowCheck {
     /// Extra keys in its config where its plugin's schema allows them
     /// (sorted by path): warnings, whether the row can run or not.
     pub config_warnings: Vec<ConfigIssue>,
+    /// The exact event names and modes its plugin declares; empty when it
+    /// declares none.
+    pub events: BTreeMap<String, Mode>,
 }
 
 #[derive(Debug)]
@@ -272,7 +276,17 @@ impl Loader {
                 name,
                 status,
                 config_warnings: warnings,
+                events: BTreeMap::new(),
             });
+        }
+
+        for row in &mut rows {
+            row.events = declared_by
+                .iter()
+                .find(|(id, _, _)| id == &row.id)
+                .and_then(|(_, _, declared)| declared.as_ref().ok())
+                .map(|declared| declared.events.clone())
+                .unwrap_or_default();
         }
 
         // Who provides each name: rows that run, rows that are disabled,

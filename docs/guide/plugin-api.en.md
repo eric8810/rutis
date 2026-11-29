@@ -694,6 +694,23 @@ Every language has these two listener options: `prepend` puts the listener befor
 - Which context a listener runs in: a Rust listener is called with the `ctx` **that registered it**, so what it registers belongs to the listener's plugin; a Go listener's `ctx` carries the emitter's call chain and is cancelled when the emitter gives up or the row unloads: pass it on to the services the listener calls.
 - As with Rust's `Ctx::dispose_self`, a listener must not wait for its own row to finish unloading: return from the listener first.
 
+### Managed timers
+
+Node leaf plugins, Bun and Python provide `ctx.timeout(delay, callback)` and `ctx.interval(period, callback)` from 0.24 (Rust `Ctx` has them too; single-row timers for Swift/Kotlin are not promised in 0.24):
+
+| Language | Unit | Return |
+| --- | --- | --- |
+| Node leaf / Bun | milliseconds | `() => void`, synchronous, idempotent cancel |
+| Python | seconds | `Callable[[], None]`, synchronous, idempotent cancel |
+| Rust | `Duration` | a handle with `dispose().await` |
+
+- `timeout` fires once; a naturally finished timeout removes itself from the unload stack. `interval` is fixed-delay: the next period starts after the previous callback (including an async one) finishes, so ticks never overlap.
+- Unloading the row cancels its timers; no new callback starts. A callback already running is cancelled and awaited in Rust/Python; Node/Bun cannot kill a Promise and await it instead (a hung callback couples with the per-row unload budget, #1323).
+- The returned cancel function stops early; repeated calls, or a call inside the callback, are safe.
+- Arguments are checked immediately: `timeout` needs a finite `>= 0` delay, `interval` a finite `> 0` period; Node/Bun also cap at `2147483647` ms. Invalid arguments throw `RangeError` / `TypeError` synchronously.
+- Callback errors/rejections are contained and reported per row: Node `rutis: timer of row <row> failed: <Error>: <message>`; Python likewise; other rows keep running.
+- Native Cordis plugins still get the native `ctx` without these methods; `@cordisjs/plugin-timer` is untouched. Bare `setTimeout` / `setInterval` / sockets / pools remain the author's responsibility; unloading does not close them for you.
+
 ### Disconnection
 
 When a runtime process or a node link goes away, its listeners leave the bus as if their plugins had unloaded: later events no longer go to them (the listeners are gone; nothing is silently dropped). In a dispatch in progress, a call to the side that went away fails once, with the same transport error a service call gets (`BindingError`): `parallel` puts it in its `AggregateError`, `serial` / `waterfall` / `bail` throw it to the emitter, `emit` reports a line. A synchronous wait on it fails the same. There is no call timeout, as for service calls.
@@ -1408,12 +1425,15 @@ When the caller abandons an async call (for example, on timeout), the call is ca
 
 To let rutis use the plugins at the other end of a connection of your own (a relay, Bluetooth, another transport), write a connection plugin: take a connection that carries binary messages and hand it to the service `rutis/sessions`. The far end can be a language runtime, an app that installs its own plugins, or another rutis.
 
+The [connection plugin guide](https://github.com/arcships/rutis-network/blob/3518e333b862d9120c0966a4f26105fc2923ec70/docs/guide/link-plugins.en.md) covers admission, framing, backpressure and connection teardown, with tested TCP and Rust listener examples.
+
 ```ts
 type Close = { kind: 'done' } | { kind: 'replaced' } | { kind: 'rejected'; reason: string }
 interface Far  { send(message: Uint8Array): void; close(why: Close): void }
 interface Near { receive(message: Uint8Array): Promise<void>; end(why: Close): void }
+interface Options { maxMessage?: number }
 // the service rutis/sessions
-open(far: Far): Near
+open(far: Far, options?: Options): Near
 ```
 
 ```ts
@@ -1427,7 +1447,7 @@ export default definePlugin({
     const near = ctx.use('rutis/sessions').open({
       send: m => ws.send(m),
       close: why => ws.close(why.kind === 'rejected' ? 4003 : why.kind === 'replaced' ? 4002 : 1000),
-    })
+    }, { maxMessage: 16 * 1024 * 1024 })
     ws.onmessage = e => near.receive(new Uint8Array(e.data))
     ws.onclose = () => near.end({ kind: 'done' })
     ctx.effect(() => ws.close())
@@ -1436,6 +1456,11 @@ export default definePlugin({
 ```
 
 - Write `rutis/sessions` in `inject`; without it, `open` fails: `declare rutis/sessions in inject`. The name is under `rutis/`, as rutis's own events are, so that `sessions` stays free for the host's own services (up to 0.19.2 it was `sessions`).
+- `maxMessage` is the limit on **one message** this channel carries, in bytes: the most `send` takes. It is not the budget of one call or session. That budget is the session's `max_transfer` (256 MiB by default, set with `RUTIS_MAX_TRANSFER`); the two are different limits.
+- Without `maxMessage`, nothing changes: the session declares no channel limit, and a frame over the transport's limit is still refused by the transport. With it, when both ends declared `chunked` (all seven implementations of 0.23 do), a larger frame is carried in protocol 5 `chunk` frames, for arguments and results alike; when they did not both declare it, a call over the limit fails as before with `bad-value`, and no message over the declared limit is sent.
+- `maxMessage` must fit the session's own greeting and at least one `chunk` frame (the latter measured from the real `transfer` metadata); otherwise `open` fails with code `bad-argument`, naming the value. `{}` and `null` mean the same as leaving it out.
+- Languages that pass `far` as a record, such as Python and Go, pass `options` as the second argument (Go: `Open(ctx, Far, Options)`, with `omitempty` on `Options.MaxMessage` so zero means no declaration); in JS it is `open(far, { maxMessage })`.
+- An old `open(far)` call is unchanged.
 - The session hangs under the plugin that called `open`: when that plugin unloads, its sessions and the far end's plugins all unload.
 - `receive` completes once the message is in the session's receive queue; the queue holds 64 messages, and when it is full `receive` waits, which carries backpressure back to the connection.
 - The far end's plugins are named `<far id>:<plugin>` here; to have the far end run a plugin, write a row `<connection row>:<plugin>` in rutis.json (for example `relay:contacts`); while the far end is not there, that row waits.

@@ -6,7 +6,8 @@ import Glibc
 #endif
 
 /// The largest message a channel carries, as on the WebSocket channel.
-package let maxMessage = 16 * 1024 * 1024
+package let defaultMaxMessage = 16 * 1024 * 1024
+package let maxMessage = defaultMaxMessage
 
 /// Carries ordered, reliable messages with their boundaries kept.
 package protocol Channel: AnyObject, Sendable {

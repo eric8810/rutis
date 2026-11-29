@@ -31,11 +31,44 @@ pub const DEFAULT_MAX_TRANSFER: usize = 256 << 20;
 /// transfer id, the sequence number, the flag and the JSON syntax.
 const FRAME_ROOM: usize = 256;
 
+/// The most digits a sequence number or a transfer number can take.
+const MAX_SEQ_DIGITS: usize = 20;
+
+/// The smallest message limit a connection plugin can declare for its
+/// channel (`rutis/sessions.open`, #1411) without a transfer id to weigh:
+/// the fixed room a `chunk` frame needs plus one base64 quartet. The actual
+/// minimum is [`min_message_limit`], which uses the real transfer id.
+pub(crate) const MIN_MESSAGE_LIMIT: usize = FRAME_ROOM + 4;
+
+/// The room `transfer` needs beyond its base64 `data`, from the frame as
+/// `serde_json` writes it, plus room for a longer sequence number. A
+/// `chunk` frame with `data` up to the room this leaves fits `limit`.
+fn frame_room(transfer: &str) -> usize {
+    let empty = Chunk {
+        op: "chunk".into(),
+        transfer: transfer.into(),
+        seq: u64::MAX,
+        last: false,
+        data: String::new(),
+    };
+    serde_json::to_vec(&empty)
+        .map(|bytes| bytes.len())
+        .unwrap_or(usize::MAX)
+        .saturating_add(MAX_SEQ_DIGITS)
+}
+
+/// The least limit in which one `chunk` frame with `transfer` carries one
+/// base64 quartet; below it no frame could be chunked (#1411).
+pub(crate) fn min_message_limit(transfer: &str) -> usize {
+    frame_room(transfer).saturating_add(4)
+}
+
 /// The largest slice whose `chunk` frame, base64 included, fits `limit`
-/// bytes; 0 when not even one byte does. A smaller transport limit shrinks
-/// the slice, so a chunk frame never exceeds the transport itself.
-pub(crate) fn slice_size(limit: usize) -> usize {
-    (limit.saturating_sub(FRAME_ROOM) / 4 * 3).min(CHUNK_SIZE)
+/// bytes; 0 when not even one byte does. The room is the frame as
+/// `serde_json` writes it for this transfer, not a constant, so a long
+/// endpoint id cannot push a slice over the transport (#1411).
+pub(crate) fn slice_size(limit: usize, transfer: &str) -> usize {
+    (limit.saturating_sub(frame_room(transfer)) / 4 * 3).min(CHUNK_SIZE)
 }
 
 /// One `chunk` frame: a slice of a frame's encoded bytes.
@@ -71,9 +104,10 @@ impl Chunk {
     }
 
     /// `bytes` cut into `chunk` frames that each fit `limit`; `last` is on
-    /// the final one.
+    /// the final one. `transfer` is the first transfer id; later ids add the
+    /// sequence number.
     pub(crate) fn frames(bytes: &[u8], limit: usize, transfer: &str) -> Vec<Self> {
-        let size = slice_size(limit).max(1);
+        let size = slice_size(limit, transfer).max(1);
         let slices: Vec<&[u8]> = bytes.chunks(size).collect();
         let last = slices.len().saturating_sub(1);
         if slices.is_empty() {
@@ -229,6 +263,29 @@ mod tests {
             }
             assert_eq!(joined, bytes);
         }
+    }
+
+    /// The room comes from the transfer id as serialized, not a constant:
+    /// a long id still leaves every chunk inside the smallest declared limit
+    /// (#1411).
+    #[test]
+    fn a_long_transfer_id_leaves_room_for_each_chunk() {
+        let transfer = format!("{}:1", "a".repeat(200));
+        let limit = min_message_limit(&transfer);
+        let bytes: Vec<u8> = (0..4096u32).map(|n| n as u8).collect();
+        let chunks = Chunk::frames(&bytes, limit, &transfer);
+        assert!(chunks.len() > 1);
+        let mut joined = Vec::new();
+        for chunk in &chunks {
+            let encoded = serde_json::to_vec(chunk).unwrap();
+            assert!(
+                encoded.len() <= limit,
+                "a chunk frame of {} bytes for a limit of {limit}",
+                encoded.len()
+            );
+            joined.extend(decode(&chunk.transfer, &chunk.data).unwrap());
+        }
+        assert_eq!(joined, bytes);
     }
 
     /// The receiver takes one transfer, in order, up to its limit.

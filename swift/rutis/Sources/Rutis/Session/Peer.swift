@@ -29,17 +29,56 @@ package let defaultMaxTransfer = 256 << 20
 /// The variable that sets a deployment's `maxTransfer`.
 package let maxTransferVariable = "RUTIS_MAX_TRANSFER"
 
-/// The room a `chunk` frame needs beyond its base64 `data`: the tag, the
-/// transfer id, the sequence number, the flag and the JSON syntax.
-private let chunkFrameRoom = 256
+/// The greeting this endpoint sends, as it is written on the wire.
+package func helloFrame(endpoint: Endpoint, implementation: [(String, String)], capabilities: [String],
+                        plugins: Bool = false) -> JSON
+{
+    .object([
+        ("op", .string("hello")),
+        ("version", .int(endpointProtocol)),
+        ("endpoint", .string(endpoint.local)),
+        ("implementation", .object(implementation.map { ($0.0, .string($0.1)) })),
+        ("capabilities", .array((capabilities + endpoint.declare + (plugins ? ["plugins"] : [])).map(JSON.string))),
+    ])
+}
+
+/// The size of this side's hello, for checking a channel limit before the
+/// session starts (#1411).
+package func helloSize(endpoint: Endpoint, implementation: [(String, String)], capabilities: [String],
+                      plugins: Bool = false) -> Int
+{
+    JSONWriter.write(helloFrame(endpoint: endpoint, implementation: implementation, capabilities: capabilities,
+                                plugins: plugins)).count
+}
+
+/// The most digits a sequence number or a transfer number can take.
+private let maxSeqDigits = 20
+
+/// The room a `chunk` frame with `transfer` needs beyond its base64 `data`:
+/// the frame as it is serialized, plus room for a longer sequence number, so
+/// a long endpoint id cannot push a slice over the transport (#1411).
+private func chunkRoom(transfer: String) -> Int {
+    let empty = JSONWriter.write(.object([
+        ("op", .string("chunk")),
+        ("transfer", .string(transfer)),
+        ("seq", .int(Int.max)),
+        ("last", .bool(false)),
+        ("data", .string("")),
+    ]))
+    return empty.count + maxSeqDigits
+}
 
 /// The largest slice whose `chunk` frame, base64 included, fits `limit`
 /// bytes; 0 when not even one byte does. A smaller transport limit shrinks
 /// the slice, so a chunk frame never exceeds the transport itself.
-func chunkSliceSize(_ limit: Int) -> Int {
-    guard limit > chunkFrameRoom else { return 0 }
-    return min((limit - chunkFrameRoom) / 4 * 3, chunkSize)
+func chunkSliceSize(_ limit: Int, transfer: String) -> Int {
+    guard limit > chunkRoom(transfer: transfer) else { return 0 }
+    return min((limit - chunkRoom(transfer: transfer)) / 4 * 3, chunkSize)
 }
+
+/// The least limit in which one chunk frame with `transfer` carries one
+/// base64 quartet (#1411).
+package func chunkMinMessageLimit(transfer: String) -> Int { chunkRoom(transfer: transfer) + 4 }
 
 /// `RUTIS_MAX_TRANSFER`'s value, or the default; a value that is not a
 /// positive number fails the session's start, naming the variable.
@@ -116,6 +155,8 @@ package struct PeerOptions {
     /// The most one chunked transfer carries once reassembled, in bytes;
     /// nil reads `RUTIS_MAX_TRANSFER`, or 256 MiB (#1363).
     package var maxTransfer: Int?
+    /// The channel's per-message limit; nil uses the 16 MiB default.
+    package var maxMessage: Int?
     /// This side is a test host driving a runtime (RutisTest): it takes the
     /// far end's plugin definitions, and declares `plugins` as rutis does.
     package var host = false
@@ -507,6 +548,8 @@ package final class Peer: @unchecked Sendable {
     private let offered: [String]
     /// The most one transfer may carry once reassembled.
     private let maxTransfer: Int
+    /// The most one message on this session's channel takes.
+    private let channelLimit: Int
     /// This side's transfers: the id of each chunked frame (#1363). Guarded
     /// by `writeLock`, which every write holds.
     private var transfers: UInt64 = 0
@@ -527,6 +570,7 @@ package final class Peer: @unchecked Sendable {
         } else {
             maxTransfer = try maxTransferFromEnvironment()
         }
+        channelLimit = options.maxMessage ?? maxMessage
         local = options.endpoint.local + ":"
         remote = ""
         writer = Writer(channel)
@@ -546,13 +590,8 @@ package final class Peer: @unchecked Sendable {
         thread.name = "rutis session"
         thread.start()
         let endpoint = options.endpoint
-        try send(.object([
-            ("op", .string("hello")),
-            ("version", .int(endpointProtocol)),
-            ("endpoint", .string(endpoint.local)),
-            ("implementation", .object(options.implementation.map { ($0.0, .string($0.1)) })),
-            ("capabilities", .array(offered.map(JSON.string))),
-        ]), chunks: false)
+        try send(helloFrame(endpoint: endpoint, implementation: options.implementation,
+                            capabilities: options.capabilities, plugins: options.host), chunks: false)
     }
 
     /// Returns once the far end greeted (or the session closed).
@@ -610,14 +649,14 @@ package final class Peer: @unchecked Sendable {
     /// Whether both sides declared `chunked` and the channel leaves room for
     /// a chunk frame; `lock` is held.
     private var chunks: Bool {
-        maxMessage > chunkFrameRoom && offered.contains("chunked") && declared.contains("chunked")
+        chunkSliceSize(channelLimit, transfer: local + "1") > 0 && offered.contains("chunked") && declared.contains("chunked")
     }
 
     /// The largest frame this side may send: the channel's limit, or the
     /// reassembly cap when the far end takes chunks (#1363, SESS-88). `lock`
     /// is held.
     private var sendLimit: Int {
-        chunks ? maxTransfer : min(maxMessage, maxTransfer)
+        chunks ? maxTransfer : min(channelLimit, maxTransfer)
     }
 
     /// Queues a frame for the writing thread; writeLock is held. Nothing here
@@ -630,30 +669,32 @@ package final class Peer: @unchecked Sendable {
     /// `hello` is never chunked (`chunks: false`).
     private func write(_ data: [UInt8], chunks allowed: Bool = true) throws {
         if let error = self.error { throw error }
-        if allowed, data.count > maxMessage {
+        if allowed, data.count > channelLimit {
             lock.lock()
             let chunking = chunks
             lock.unlock()
-            let size = chunkSliceSize(maxMessage)
-            if chunking, size > 0 {
+            if chunking {
                 transfers += 1
                 let transfer = local + String(transfers)
-                var at = 0
-                var seq: UInt64 = 0
-                while at < data.count {
-                    let end = min(at + size, data.count)
-                    let encoded = JSONWriter.write(.object([
-                        ("op", .string("chunk")),
-                        ("transfer", .string(transfer)),
-                        ("seq", .int(seq)),
-                        ("last", .bool(end == data.count)),
-                        ("data", .string(Data(data[at ..< end]).base64EncodedString())),
-                    ]))
-                    try writer.enqueue(encoded)
-                    at = end
-                    seq += 1
+                let size = chunkSliceSize(channelLimit, transfer: transfer)
+                if size > 0 {
+                    var at = 0
+                    var seq: UInt64 = 0
+                    while at < data.count {
+                        let end = min(at + size, data.count)
+                        let encoded = JSONWriter.write(.object([
+                            ("op", .string("chunk")),
+                            ("transfer", .string(transfer)),
+                            ("seq", .int(seq)),
+                            ("last", .bool(end == data.count)),
+                            ("data", .string(Data(data[at ..< end]).base64EncodedString())),
+                        ]))
+                        try writer.enqueue(encoded)
+                        at = end
+                        seq += 1
+                    }
+                    return
                 }
-                return
             }
         }
         try writer.enqueue(data)

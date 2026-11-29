@@ -2,6 +2,7 @@ package arcships.rutis.internal.remote
 
 import arcships.rutis.Plugin
 import arcships.rutis.internal.RuntimeSession
+import arcships.rutis.internal.refusedLine
 import arcships.rutis.internal.peer.EndpointMismatchException
 import arcships.rutis.internal.peer.Endpoint
 import arcships.rutis.internal.peer.IncompatibleException
@@ -28,6 +29,10 @@ enum class Failure(val shown: String) {
     Retryable("retryable"),
     AuthRejected("auth-rejected"),
     Incompatible("incompatible"),
+    /** A link refused for good; the reason is its own line, not an incompatibility. */
+    Refused("refused"),
+    /** The channel's declaration is not usable; stop with its own line. */
+    Channel("channel"),
 }
 
 /** A dial that failed: [failure] says what it means for retrying. */
@@ -65,6 +70,9 @@ fun echoedCloseCode(code: Int): Int = when (code) {
 interface Connection : arcships.rutis.internal.peer.Channel {
     /** The code of the far end's close frame; 0 until it closed with one. */
     val farClose: Int
+
+    /** This channel's per-message limit, when it has one other than the 16 MiB default. */
+    val maxMessage: Int? get() = null
 }
 
 /** Reconnection: the defaults of `rutis-host/dial`. */
@@ -182,8 +190,16 @@ sealed class Ended {
     /** Stopped by this side: whether every cleanup finished in time. */
     class Stopped(val clean: Boolean) : Ended()
 
-    /** The far end is incompatible (retrying cannot fix it): the reason. */
-    class Refused(val reason: String) : Ended()
+    /**
+     * The far end is incompatible or a link refused for good: the reason,
+     * its state line, and what [RutisApp.state] shows (the line, unless the
+     * link gave a reason of its own).
+     */
+    class Refused(
+        val reason: String,
+        val text: String = refusedLine(reason),
+        val state: String = text,
+    ) : Ended()
 }
 
 /**
@@ -206,12 +222,19 @@ class Dialing(
     private val shutdownMillis: Long? = null,
     /** An application's plugins with their configurations, which it installs itself once greeted. */
     private val own: List<Pair<Plugin, Any?>>? = null,
+    /** The session's reassembly/transfer cap; null reads `RUTIS_MAX_TRANSFER` or 256 MiB. */
+    private val maxTransfer: Long? = null,
+    /** Whether the connected line names this end's id, as a dialed address does. */
+    private val connectedAs: Boolean = true,
+    /** Cancels a dial in progress when [stop] comes. */
+    private val cancelDial: (() -> Unit)? = null,
 ) {
     private val stopping = CompletableFuture<Unit>()
 
     /** Stops: [run] returns once the rows went and the connection closed. */
     fun stop() {
         stopping.complete(Unit)
+        cancelDial?.invoke()
     }
 
     /** Waits for `future` or [stop], at most `millis` (forever when null): whether `future` completed. */
@@ -240,6 +263,8 @@ class Dialing(
             val reason = failed.reason
             val (wait, line) = when (failed.failure) {
                 Failure.Incompatible -> return Ended.Refused(reason)
+                Failure.Refused -> return Ended.Refused(reason, "refused: $reason; stopping", reason)
+                Failure.Channel -> return Ended.Refused(reason, reason)
                 Failure.AuthRejected -> retry.rejectedMillis to "refused: auth-rejected ($reason)"
                 Failure.Retryable -> backoff.waitMillis() to "${failed.lost} ($reason)"
             }
@@ -276,7 +301,10 @@ class Dialing(
             return Failed(Failure.Retryable, cause.message ?: cause.toString(), "cannot connect")
         }
         val session = try {
-            RuntimeSession.start(connection, endpoint, plugins, shutdownMillis, own)
+            RuntimeSession.start(
+                connection, endpoint, plugins, shutdownMillis, own,
+                channelLimit = connection.maxMessage, maxTransfer = maxTransfer,
+            )
         } catch (e: Exception) {
             connection.close("the session did not start")
             return Failed(Failure.Retryable, "the connection did not start: ${e.message}", "cannot connect")
@@ -286,7 +314,7 @@ class Dialing(
             if (stopping.isDone) return Ended.Stopped(session.stop("the runtime stopped"))
             peer.shutdown("the access point did not greet in time")
         } else if (peer.error == null) {
-            say("connected to $address as ${endpoint.local}")
+            say(if (connectedAs) "connected to $address as ${endpoint.local}" else "connected to $address")
             status(Status.Connected(address))
             session.install()
             val since = System.nanoTime()
