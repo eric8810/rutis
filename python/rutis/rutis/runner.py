@@ -510,10 +510,10 @@ class Context(sdk.Context):
             if not registered:
                 return
             registered = False
-            try:
-                row.steps.remove(cleanup)
-            except ValueError:
-                pass
+            for index, step in enumerate(row.steps):
+                if step.run is cleanup:
+                    del row.steps[index]
+                    break
 
         async def invoke() -> None:
             try:
@@ -535,6 +535,12 @@ class Context(sdk.Context):
                         break
             except asyncio.CancelledError:
                 pass
+            finally:
+                if not repeat:
+                    # A completed timeout no longer needs its unload record;
+                    # a cancelled one removes it here too (the done callback
+                    # may run a turn later).
+                    remove_step()
 
         async def cleanup() -> None:
             nonlocal cancelled

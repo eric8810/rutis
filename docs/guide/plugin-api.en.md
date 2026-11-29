@@ -694,6 +694,23 @@ Every language has these two listener options: `prepend` puts the listener befor
 - Which context a listener runs in: a Rust listener is called with the `ctx` **that registered it**, so what it registers belongs to the listener's plugin; a Go listener's `ctx` carries the emitter's call chain and is cancelled when the emitter gives up or the row unloads: pass it on to the services the listener calls.
 - As with Rust's `Ctx::dispose_self`, a listener must not wait for its own row to finish unloading: return from the listener first.
 
+### Managed timers
+
+Node leaf plugins, Bun and Python provide `ctx.timeout(delay, callback)` and `ctx.interval(period, callback)` from 0.24 (Rust `Ctx` has them too; single-row timers for Swift/Kotlin are not promised in 0.24):
+
+| Language | Unit | Return |
+| --- | --- | --- |
+| Node leaf / Bun | milliseconds | `() => void`, synchronous, idempotent cancel |
+| Python | seconds | `Callable[[], None]`, synchronous, idempotent cancel |
+| Rust | `Duration` | a handle with `dispose().await` |
+
+- `timeout` fires once; a naturally finished timeout removes itself from the unload stack. `interval` is fixed-delay: the next period starts after the previous callback (including an async one) finishes, so ticks never overlap.
+- Unloading the row cancels its timers; no new callback starts. A callback already running is cancelled and awaited in Rust/Python; Node/Bun cannot kill a Promise and await it instead (a hung callback couples with the per-row unload budget, #1323).
+- The returned cancel function stops early; repeated calls, or a call inside the callback, are safe.
+- Arguments are checked immediately: `timeout` needs a finite `>= 0` delay, `interval` a finite `> 0` period; Node/Bun also cap at `2147483647` ms. Invalid arguments throw `RangeError` / `TypeError` synchronously.
+- Callback errors/rejections are contained and reported per row: Node `rutis: timer of row <row> failed: <Error>: <message>`; Python likewise; other rows keep running.
+- Native Cordis plugins still get the native `ctx` without these methods; `@cordisjs/plugin-timer` is untouched. Bare `setTimeout` / `setInterval` / sockets / pools remain the author's responsibility; unloading does not close them for you.
+
 ### Disconnection
 
 When a runtime process or a node link goes away, its listeners leave the bus as if their plugins had unloaded: later events no longer go to them (the listeners are gone; nothing is silently dropped). In a dispatch in progress, a call to the side that went away fails once, with the same transport error a service call gets (`BindingError`): `parallel` puts it in its `AggregateError`, `serial` / `waterfall` / `bail` throw it to the emitter, `emit` reports a line. A synchronous wait on it fails the same. There is no call timeout, as for service calls.

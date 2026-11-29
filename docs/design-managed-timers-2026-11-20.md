@@ -2,7 +2,7 @@
 
 [English](design-managed-timers-2026-11-20.en.md)
 
-状态：草稿（Rust / Node 叶子 / Bun / Python 最小 PoC 已实现，Go / Swift / Kotlin 待实施）。日期：2026-11-20。
+状态：定稿；Rust 基础与 Node 叶子 / Bun / Python 已实现（0.24），Go / Swift / Kotlin 单行 timer 未在 0.24 承诺。日期：2026-11-20；状态更新：2026-11-29。
 Issue：[#1325](https://github.com/arcships/rutis/issues/1325)。按本稿实施的 issue 见 §六。
 
 ## 一、现在怎样 / 要解决什么

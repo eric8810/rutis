@@ -18,6 +18,7 @@ fn collecting_sink() -> (ErrorSink, Arc<Mutex<Vec<String>>>) {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn timeout_fires_once_normally() {
     let root = Ctx::root().unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
@@ -41,6 +42,7 @@ async fn timeout_fires_once_normally() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn timeout_cancelled_early_does_not_fire() {
     let root = Ctx::root().unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
@@ -60,6 +62,7 @@ async fn timeout_cancelled_early_does_not_fire() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn timeout_does_not_fire_when_plugin_unloads_before_delay() {
     struct Delayed(Arc<AtomicUsize>);
     impl Plugin for Delayed {
@@ -86,6 +89,7 @@ async fn timeout_does_not_fire_when_plugin_unloads_before_delay() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn interval_fires_multiple_times_and_stops_on_unload() {
     struct Heartbeat {
         hits: Arc<AtomicUsize>,
@@ -136,6 +140,7 @@ async fn interval_fires_multiple_times_and_stops_on_unload() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn interval_does_not_overlap_slow_async_callbacks() {
     let root = Ctx::root().unwrap();
     let active = Arc::new(AtomicUsize::new(0));
@@ -182,6 +187,7 @@ async fn interval_does_not_overlap_slow_async_callbacks() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn interval_rejects_zero_period() {
     let root = Ctx::root().unwrap();
     let ran = Arc::new(AtomicBool::new(false));
@@ -206,6 +212,7 @@ async fn interval_rejects_zero_period() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn timer_registration_during_unload_and_after_dispose_is_refused() {
     struct RefusalProbe {
         kept: Arc<Mutex<Option<Ctx>>>,
@@ -291,6 +298,7 @@ async fn timer_registration_during_unload_and_after_dispose_is_refused() {
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn timer_callback_error_and_panic_are_contained_and_reported_to_error_sink() {
     struct Faulty {
         ticks: Arc<AtomicUsize>,
@@ -359,6 +367,7 @@ async fn timer_callback_error_and_panic_are_contained_and_reported_to_error_sink
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn unload_cancels_and_awaits_inflight_timer_drop_before_earlier_lifo_cleanup() {
     struct PoolGuard {
         pool_open: Arc<AtomicBool>,
@@ -436,6 +445,7 @@ async fn unload_cancels_and_awaits_inflight_timer_drop_before_earlier_lifo_clean
 }
 
 #[tokio::test]
+/// guarantee: sdk/managed-timers
 async fn many_sequential_timeouts_complete_and_unload_cleanly() {
     let root = Ctx::root().unwrap();
     let hits = Arc::new(AtomicUsize::new(0));
