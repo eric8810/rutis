@@ -276,6 +276,31 @@ fn a_profile_does_not_change() {
     assert!(broken.why.contains("profile"), "{broken}");
 }
 
+/// An answer to a call the session's far end waits for clears its mark; the
+/// same answer recorded after the session ended is reported. Ending a
+/// session clears its marks too, so without that check the answer would pass
+/// as one the table has no mark for (#1460).
+#[test]
+fn an_answer_after_its_session_ended_is_reported() {
+    let ended = vec![
+        profile("n1"),
+        marked("n1", "node:1"),
+        Event::Ended {
+            session: "n1".into(),
+        },
+        Event::Answered {
+            session: "n1".into(),
+            id: "node:1".into(),
+        },
+    ];
+    let mut running = ended.clone();
+    running.remove(2);
+    replay(&running).expect("an answer to the call the far end waits for");
+    let broken = replay(&ended).expect_err("a reply after the session ended");
+    assert!(broken.why.contains("answers after it ended"), "{broken}");
+    assert_eq!(broken.at, 3);
+}
+
 /// A session ends only when no call of it waits (`End`): a table that ends
 /// one with its call out is reported.
 #[test]
