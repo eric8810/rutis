@@ -396,6 +396,27 @@ pyboom: listener of demo/ping failed: ValueError: py boom
 
 rutis 0.12 及更早的运行时（或节点）连进来时按协议版本被拒绝：`incompatible session: the far end speaks protocol 2, this side 4: upgrade the far end`。
 
+### 事件方式目录
+
+`rutis.json` 可以可选地声明每个事件期望的派发方式；不声明的事件不检查，默认行为不变：
+
+```json
+{
+  "format": 1,
+  "events": {
+    "message": { "mode": "bail" },
+    "http/request": { "mode": "waterfall", "on_mismatch": "error" }
+  }
+}
+```
+
+`mode` 是 `emit | parallel | serial | waterfall | bail`，`on_mismatch` 是 `warn`（默认，原分发照常，宿主标准错误去重报告一次）或 `error`（在调用任何监听器之前拒绝）。`rutis-host check` 校验目录本身，并把插件自愿声明的事件方式与目录比对：
+
+- `error` 目录冲突：`chat (chat-plugin): cannot run: event message declares emit, catalog expects bail`，退出码 1。
+- `warn` 目录冲突：`rutis-host: warning: chat (chat-plugin): event message declares emit, catalog expects bail`，退出码 0；`--strict` 下是 `error`，退出码 1。
+
+未声明事件方式的插件（含既有插件和 Cordis 插件）与动态事件名静默跳过。目录解析错误（拼错的 mode/policy、空名、`rutis/*`、`internal/*`）在 `check`/`run`/`dev` 启动时以 1 退出，并写 `rutis.json: events.<name>...`。
+
 ## 检查配置
 
 `check` 对每一行（被禁用的行除外）检查：

@@ -70,6 +70,7 @@ fn dev_config_with(
         listen: Vec::new(),
         installed: Default::default(),
         rows,
+        events: Default::default(),
         warnings: Vec::new(),
         unknown_row_fields: Vec::new(),
     };

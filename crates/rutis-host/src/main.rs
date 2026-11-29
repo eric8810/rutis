@@ -623,6 +623,9 @@ async fn check(args: &[String]) -> Result<(), String> {
             false => errln!("rutis-host: warning: {warning}"),
         }
     }
+    let event_configs = config
+        .events()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
     let host = host::Host::start(&config).await?;
     host.runtimes_ready().await?;
     // Only with binaries to check (#668), naming the languages there are.
@@ -658,7 +661,72 @@ async fn check(args: &[String]) -> Result<(), String> {
     let mut cannot: std::collections::BTreeSet<&str> =
         report.failing().map(|row| row.id.as_str()).collect();
     let mut failed = 0;
+    // Event declarations the plugin made against the catalog, and two rows
+    // that declare the same event with different modes.
+    let mut event_failures: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    let mut declared_events: std::collections::BTreeMap<
+        String,
+        (String, rutis::events::Mode, String),
+    > = std::collections::BTreeMap::new();
     for row in &report.rows {
+        for (event, mode) in &row.events {
+            if let Some(entry) = event_configs.get(event) {
+                if entry.mode != *mode {
+                    let (line, cannot_run) = match entry.on_mismatch {
+                        rutis::host::EventModePolicy::Error => (
+                            format!(
+                                "{} ({}): cannot run: event {event} declares {mode}, catalog expects {}",
+                                row.id, row.name, entry.mode
+                            ),
+                            true,
+                        ),
+                        rutis::host::EventModePolicy::Warn if strict => (
+                            format!(
+                                "rutis-host: error: {} ({}): event {event} declares {mode}, catalog expects {}",
+                                row.id, row.name, entry.mode
+                            ),
+                            true,
+                        ),
+                        rutis::host::EventModePolicy::Warn => (
+                            format!(
+                                "rutis-host: warning: {} ({}): event {event} declares {mode}, catalog expects {}",
+                                row.id, row.name, entry.mode
+                            ),
+                            false,
+                        ),
+                    };
+                    if cannot_run {
+                        cannot.insert(row.id.as_str());
+                        event_failures.insert(row.id.as_str());
+                    }
+                    errln!("{line}");
+                }
+            }
+            if let Some((other, other_mode, other_name)) = declared_events.get(event) {
+                if *other_mode != *mode {
+                    let line = format!(
+                        "{} ({}): event {event} declares {mode}, {other} ({other_name}) declares {other_mode}",
+                        row.id, row.name
+                    );
+                    match strict {
+                        true => errln!("rutis-host: error: {line}"),
+                        false => errln!("rutis-host: warning: {line}"),
+                    }
+                    if strict {
+                        cannot.insert(row.id.as_str());
+                        event_failures.insert(row.id.as_str());
+                    }
+                }
+            } else {
+                declared_events.insert(event.clone(), (row.id.clone(), *mode, row.name.clone()));
+            }
+        }
+    }
+
+    for row in &report.rows {
+        if event_failures.contains(row.id.as_str()) {
+            continue;
+        }
         if print_row(&config, &report, row, strict) {
             cannot.insert(row.id.as_str());
         }

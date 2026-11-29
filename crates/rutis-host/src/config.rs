@@ -29,9 +29,12 @@
 //! anything else in it is read, saying what to upgrade: its other fields
 //! may mean what this host does not know.
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use rutis::events::Mode;
+use rutis::host::{EventModeCatalog, EventModePolicy};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -59,6 +62,10 @@ pub struct HostConfig {
     pub installed: std::collections::BTreeMap<String, Installed>,
     #[serde(default)]
     pub rows: Vec<Value>,
+    /// Exact event names and the dispatch mode they expect
+    /// ([`EventModeCatalog`]); unlisted events are unchecked.
+    #[serde(default)]
+    pub events: BTreeMap<String, Value>,
     /// What reading the file found wrong but went on without: the host
     /// shows these before it starts.
     #[serde(skip)]
@@ -68,6 +75,81 @@ pub struct HostConfig {
     /// --strict` fails on them (#935).
     #[serde(skip)]
     pub unknown_row_fields: Vec<(String, String)>,
+}
+
+/// One `events.<name>` entry in `rutis.json`.
+#[derive(Debug, Clone, Copy)]
+pub struct EventConfig {
+    /// The dispatch mode this event expects.
+    pub mode: Mode,
+    /// What a mismatch does; `warn` when absent.
+    pub on_mismatch: EventModePolicy,
+}
+
+const EVENT_MODES: &[&str] = &["emit", "parallel", "serial", "waterfall", "bail"];
+
+impl EventConfig {
+    /// Parse one `events.<name>` value, naming the entry in every error.
+    fn parse(name: &str, value: &Value) -> Result<Self, String> {
+        let Value::Object(fields) = value else {
+            return Err(format!("events.{name}: expected an object"));
+        };
+        for key in fields.keys() {
+            if key != "mode" && key != "on_mismatch" {
+                return Err(format!(
+                    "events.{name}: unknown field \"{key}\", expected \"mode\" or \"on_mismatch\""
+                ));
+            }
+        }
+        let mode = fields
+            .get("mode")
+            .ok_or_else(|| format!("events.{name}.mode: missing"))?;
+        let mode = mode
+            .as_str()
+            .ok_or_else(|| format!("events.{name}.mode: expected a string"))?;
+        let mode =
+            parse_event_mode(mode).map_err(|error| format!("events.{name}.mode: {error}"))?;
+        let on_mismatch = match fields.get("on_mismatch") {
+            None => EventModePolicy::Warn,
+            Some(value) => {
+                let policy = value
+                    .as_str()
+                    .ok_or_else(|| format!("events.{name}.on_mismatch: expected a string"))?;
+                parse_event_policy(policy)
+                    .map_err(|error| format!("events.{name}.on_mismatch: {error}"))?
+            }
+        };
+        Ok(Self { mode, on_mismatch })
+    }
+}
+
+fn parse_event_mode(text: &str) -> Result<Mode, String> {
+    match text {
+        "emit" => Ok(Mode::Emit),
+        "parallel" => Ok(Mode::Parallel),
+        "serial" => Ok(Mode::Serial),
+        "waterfall" => Ok(Mode::Waterfall),
+        "bail" => Ok(Mode::Bail),
+        other => {
+            let known: Vec<String> = EVENT_MODES.iter().map(|mode| (*mode).to_owned()).collect();
+            let hint = rutis::config::closest(other, &known)
+                .map(|like| format!("; did you mean \"{like}\"?"))
+                .unwrap_or_default();
+            Err(format!(
+                "unknown mode \"{other}\" (expected emit, parallel, serial, waterfall, or bail{hint})"
+            ))
+        }
+    }
+}
+
+fn parse_event_policy(text: &str) -> Result<EventModePolicy, String> {
+    match text {
+        "warn" => Ok(EventModePolicy::Warn),
+        "error" => Ok(EventModePolicy::Error),
+        other => Err(format!(
+            "unknown policy \"{other}\" (expected warn or error)"
+        )),
+    }
 }
 
 fn default_id() -> String {
@@ -344,6 +426,28 @@ impl HostConfig {
         Self::parse_beside(&read_text(path)?, path, provided)
     }
 
+    /// The `events` entries, parsed and named, in name order.
+    pub fn events(&self) -> Result<BTreeMap<String, EventConfig>, String> {
+        self.events
+            .iter()
+            .map(|(name, value)| Ok((name.clone(), EventConfig::parse(name, value)?)))
+            .collect()
+    }
+
+    /// The event mode catalog this configuration declares, validated;
+    /// empty when it declares none.
+    pub fn event_catalog(&self) -> Result<EventModeCatalog, String> {
+        let mut catalog = EventModeCatalog::new();
+        for (name, entry) in self.events()? {
+            catalog = catalog.expect_with(name, entry.mode, entry.on_mismatch);
+        }
+        catalog.validate().map_err(|error| match &*error {
+            rutis::host::ErrorKind::Validation { issues } => issues.join("; "),
+            other => other.to_string(),
+        })?;
+        Ok(catalog)
+    }
+
     /// [`HostConfig::parse`], beside the runtimes `provided`
     /// ([`HostConfig::read_beside`]).
     pub fn parse_beside(text: &str, path: &Path, provided: &Runtimes) -> Result<Self, String> {
@@ -352,6 +456,9 @@ impl HostConfig {
             serde_json::from_str(text).map_err(|error| format!("{}: {error}", path.display()))?;
         config
             .name_installed()
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        config
+            .event_catalog()
             .map_err(|error| format!("{}: {error}", path.display()))?;
         let mut unknown = Vec::new();
         check_rows(&config.rows, "rows", &mut unknown)
@@ -1028,5 +1135,64 @@ mod tests {
         assert_eq!(go.dir.unwrap(), base.join("plugins/go"));
         assert_eq!(go.binaries[0], base.join("bin/netkit"));
         assert_eq!(go.project, base.join("."));
+    }
+
+    #[test]
+    fn an_events_catalog_is_read_and_validated() {
+        let config = HostConfig::parse(
+            r#"{"format":1,"events":{"message":{"mode":"bail"},"http/request":{"mode":"waterfall","on_mismatch":"error"}}}"#,
+            Path::new("rutis.json"),
+        )
+        .unwrap();
+        let catalog = config.event_catalog().unwrap();
+        assert_eq!(
+            catalog.get("message"),
+            Some((Mode::Bail, EventModePolicy::Warn))
+        );
+        assert_eq!(
+            catalog.get("http/request"),
+            Some((Mode::Waterfall, EventModePolicy::Error))
+        );
+    }
+
+    #[test]
+    fn a_misspelt_event_mode_names_the_spelling() {
+        let error = HostConfig::parse(
+            r#"{"format":1,"events":{"message":{"mode":"baill"}}}"#,
+            Path::new("rutis.json"),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains(
+                "rutis.json: events.message.mode: unknown mode \"baill\" (expected emit, parallel, serial, waterfall, or bail; did you mean \"bail\"?)"
+            ),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_bad_policy_and_reserved_event_are_refused() {
+        let policy = HostConfig::parse(
+            r#"{"format":1,"events":{"message":{"mode":"bail","on_mismatch":"ignore"}}}"#,
+            Path::new("rutis.json"),
+        )
+        .unwrap_err();
+        assert!(
+            policy.contains(
+                "rutis.json: events.message.on_mismatch: unknown policy \"ignore\" (expected warn or error)"
+            ),
+            "{policy}"
+        );
+        let reserved = HostConfig::parse(
+            r#"{"format":1,"events":{"rutis/row":{"mode":"emit"}}}"#,
+            Path::new("rutis.json"),
+        )
+        .unwrap_err();
+        assert!(
+            reserved.contains(
+                "rutis.json: events.rutis/row: rutis/* events are owned by the host and cannot be configured here"
+            ),
+            "{reserved}"
+        );
     }
 }

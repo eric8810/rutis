@@ -123,7 +123,7 @@ impl EventModeCatalog {
     }
 
     /// Validate all event names before installing the catalog.
-    pub(crate) fn validate(&self) -> Result<(), Error> {
+    pub fn validate(&self) -> Result<(), Error> {
         let mut names: Vec<&str> = self.entries.keys().map(|name| &**name).collect();
         names.sort_unstable();
         let mut issues = Vec::new();
