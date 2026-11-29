@@ -356,12 +356,17 @@ struct AppTests {
         }
         XCTAssertTrue(accepted.count > 0, "the app dialed")
         accepted.closeAll()
+        // At most the baseline: a test before this one may have a socket
+        // close while this one runs, lowering the global count below the
+        // baseline. Any increase is this app's leak.
         let quiet = await completed(within: 60) {
-            try? await DialedSocket.live.waitUntilQuiet(sessions: sessions, heartbeats: heartbeats)
+            while DialedSocket.live.sessions > sessions || DialedSocket.live.heartbeats > heartbeats {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+            }
         }
         XCTAssertTrue(quiet, "the stopped app left \(DialedSocket.live.sessions - sessions) URLSessions and \(DialedSocket.live.heartbeats - heartbeats) heartbeats")
-        XCTAssertEqual(DialedSocket.live.sessions, sessions, "URLSessions left")
-        XCTAssertEqual(DialedSocket.live.heartbeats, heartbeats, "heartbeats left")
+        XCTAssertTrue(DialedSocket.live.sessions <= sessions, "URLSessions left")
+        XCTAssertTrue(DialedSocket.live.heartbeats <= heartbeats, "heartbeats left")
     }
 
     /// A connected app offers `services` and installs its plugins in
