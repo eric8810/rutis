@@ -396,6 +396,27 @@ Every row's listeners, in any language and on linked nodes, are on one event bus
 
 A runtime of rutis 0.12 or older (or a node) is refused by its protocol version when it connects: `incompatible session: the far end speaks protocol 2, this side 4: upgrade the far end`.
 
+### Event mode catalog
+
+`rutis.json` may optionally declare the dispatch mode each event expects; events not listed are unchecked and the default behavior is unchanged:
+
+```json
+{
+  "format": 1,
+  "events": {
+    "message": { "mode": "bail" },
+    "http/request": { "mode": "waterfall", "on_mismatch": "error" }
+  }
+}
+```
+
+`mode` is `emit | parallel | serial | waterfall | bail`; `on_mismatch` is `warn` (the default: the dispatch goes on and the host's standard error reports it once per emitter/event/actual/expected) or `error` (reject before calling any listener). `rutis-host check` validates the catalog and compares event modes a plugin volunteers:
+
+- An `error` catalog conflict: `chat (chat-plugin): cannot run: event message declares emit, catalog expects bail`, exit 1.
+- A `warn` catalog conflict: `rutis-host: warning: chat (chat-plugin): event message declares emit, catalog expects bail`, exit 0; with `--strict` it is an `error`, exit 1.
+
+Plugins that declare no event modes (all existing plugins and Cordis plugins) and dynamic event names are skipped silently. A catalog parse error (misspelt mode/policy, empty name, `rutis/*`, `internal/*`) makes `check`/`run`/`dev` exit 1 before starting, printing `rutis.json: events.<name>...`.
+
 ## Checking a configuration
 
 For each row (except disabled ones), `check` verifies that:

@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use rutis::events::Mode;
 use rutis::host::{BoxFuture, CtxHost, DynPlugin, PluginFactory};
 use rutis::{Ctx, Error};
 use rutis_loader::report::{CheckReport, Provider, RowStatus, Supply, Unknown};
@@ -73,6 +74,7 @@ async fn loader(applied: &Arc<AtomicUsize>) -> (Ctx, Loader) {
         move |_: &Value| Ok(Counted(applied.clone()))
     };
     builtins.register("plain", counted(applied));
+    builtins.register("declares", counted(applied));
     builtins.register("vague", counted(applied));
     builtins.register("remote", counted(applied));
     let sized = applied.clone();
@@ -92,6 +94,16 @@ async fn loader(applied: &Arc<AtomicUsize>) -> (Ctx, Loader) {
                 requires: names(config, "requires"),
                 provides: names(config, "provides"),
                 announces: config["announces"] == true,
+                events: Default::default(),
+            })
+        }),
+    );
+    builtins.declare(
+        "declares",
+        Arc::new(|_: &Value| {
+            Ok(Declared {
+                events: std::collections::BTreeMap::from([("message".into(), Mode::Bail)]),
+                ..Declared::default()
             })
         }),
     );
@@ -120,6 +132,25 @@ async fn loader(applied: &Arc<AtomicUsize>) -> (Ctx, Loader) {
     let root = Ctx::root().unwrap();
     root.plugin(plugin).await.unwrap();
     (root, loader)
+}
+
+/// guarantee: events/mode-catalog
+/// A row's declared event modes reach the check report, for the host's
+/// catalog comparison.
+#[tokio::test]
+async fn declared_event_modes_reach_the_report() {
+    let applied = Arc::new(AtomicUsize::new(0));
+    let (_root, loader) = loader(&applied).await;
+    let report = loader
+        .check(&layers(json!([{ "id": "chat", "name": "declares" }])))
+        .await;
+    let row = report.rows.iter().find(|row| row.id == "chat").unwrap();
+    assert_eq!(
+        row.events.get("message"),
+        Some(&Mode::Bail),
+        "{:?}",
+        row.events
+    );
 }
 
 fn layers(rows: Value) -> Vec<Layer> {

@@ -751,6 +751,7 @@ pub fn rutis::host::EventModeCatalog::iter(&self) -> impl core::iter::traits::it
 pub fn rutis::host::EventModeCatalog::len(&self) -> usize
 pub fn rutis::host::EventModeCatalog::new() -> Self
 pub fn rutis::host::EventModeCatalog::policy(&self) -> rutis::host::EventModePolicy
+pub fn rutis::host::EventModeCatalog::validate(&self) -> core::result::Result<(), rutis::Error>
 pub fn rutis::host::EventModeCatalog::with_policy(self, rutis::host::EventModePolicy) -> Self
 impl core::clone::Clone for rutis::host::EventModeCatalog
 pub fn rutis::host::EventModeCatalog::clone(&self) -> Self

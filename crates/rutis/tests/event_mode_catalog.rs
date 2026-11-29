@@ -122,6 +122,7 @@ fn sink_texts(errors: &Mutex<Vec<Arc<ErrorKind>>>) -> Vec<String> {
 /// the exact verbatim diagnostic is reported once per `(emitter, event, actual,
 /// expected)`.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn blacklist_warn_reports_verbatim_and_keeps_emit_behavior() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(EventModeCatalog::new().expect("message", Mode::Bail))
@@ -209,6 +210,7 @@ async fn blacklist_warn_reports_verbatim_and_keeps_emit_behavior() {
 /// rejected with `ErrorKind::EventModeMismatch` before any listener runs,
 /// while the matching mode succeeds and returns the blacklist decision.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn blacklist_error_rejects_mismatched_dispatch_before_listeners_run() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(
@@ -297,6 +299,7 @@ async fn blacklist_error_rejects_mismatched_dispatch_before_listeners_run() {
 /// Matching mode succeeds with zero warnings across all five dispatch modes,
 /// including both asynchronous and synchronous waterfalls.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn matching_mode_succeeds_with_zero_warnings_for_all_five_modes() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(
@@ -393,6 +396,7 @@ async fn matching_mode_succeeds_with_zero_warnings_for_all_five_modes() {
 /// errors. A dynamic event whose runtime name matches a catalogued entry IS
 /// checked.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn unlisted_and_dynamic_events_have_zero_false_positives() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(
@@ -442,6 +446,7 @@ async fn unlisted_and_dynamic_events_have_zero_false_positives() {
 /// Per-event policy overrides, catalog replacement resetting warning dedup,
 /// and clearing the catalog with an empty `EventModeCatalog::new()`.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn per_event_policy_and_catalog_replacement() {
     let (root, errors) = root_with_sink();
     let catalog = EventModeCatalog::new()
@@ -498,6 +503,7 @@ async fn per_event_policy_and_catalog_replacement() {
 /// language runtimes and Cordis plugins) respects `Dispatch.emitter` and the
 /// catalog; framework events (`emit_framework`) bypass the catalog.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn raw_dispatch_emitter_override_and_framework_bypass() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(EventModeCatalog::new().expect("message", Mode::Bail))
@@ -545,6 +551,7 @@ async fn raw_dispatch_emitter_override_and_framework_bypass() {
 /// Empty, `rutis/*`, and `internal/*` event names are rejected by
 /// `set_event_mode_catalog`, leaving any previously installed catalog intact.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn invalid_catalog_entries_are_rejected_and_keep_existing_catalog() {
     let (root, _errors) = root_with_sink();
     let valid = EventModeCatalog::new()
@@ -586,6 +593,7 @@ async fn invalid_catalog_entries_are_rejected_and_keep_existing_catalog() {
 /// Mismatches are reported or rejected even when zero listeners are currently
 /// mounted for the catalogued event.
 #[tokio::test]
+/// guarantee: events/mode-catalog
 async fn mismatch_is_caught_with_zero_listeners() {
     let (root, errors) = root_with_sink();
     root.set_event_mode_catalog(EventModeCatalog::new().expect("message", Mode::Serial))

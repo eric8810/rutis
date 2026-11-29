@@ -182,6 +182,8 @@ impl Host {
             tokio::runtime::Handle::try_current().map_err(|error| error.to_string())?,
             sink,
         );
+        root.set_event_mode_catalog(config.event_catalog()?)
+            .map_err(|error| error.to_string())?;
         // Each row's line says what it waits for (`status`): the kernel's
         // report of a long wait would say it again.
         root.report_waiting_after(None);
@@ -601,6 +603,7 @@ impl Host {
     pub async fn reload(&mut self, new: HostConfig) -> Result<Reloaded, Error> {
         restart_needed(&self.config, &new)?;
         new.check_listener_tokens()?;
+        let event_catalog = new.event_catalog()?;
         let removed: Vec<&'static str> = LANGUAGES
             .iter()
             .filter(|language| {
@@ -672,6 +675,9 @@ impl Host {
             return Err(why);
         }
 
+        self.root
+            .set_event_mode_catalog(event_catalog)
+            .map_err(|error| error.to_string())?;
         let mut reloaded = Reloaded {
             rows: changed_rows(&running, &self.config.rows()),
             stopped: Vec::new(),
@@ -1317,6 +1323,7 @@ mod tests {
             runtimes: Runtimes::default(),
             listen: Vec::new(),
             installed: Default::default(),
+            events: Default::default(),
             rows: Vec::new(),
             warnings: Vec::new(),
             unknown_row_fields: Vec::new(),
@@ -1385,6 +1392,7 @@ mod tests {
             },
             listen: Vec::new(),
             installed: Default::default(),
+            events: Default::default(),
             rows: vec![json!({ "id": "greeter", "name": crate::config::file_url(&entry) })],
             warnings: Vec::new(),
             unknown_row_fields: Vec::new(),
@@ -1426,6 +1434,7 @@ mod tests {
             },
             listen: Vec::new(),
             installed: Default::default(),
+            events: Default::default(),
             rows: vec![json!({ "id": "greeter", "name": "py:greeter" })],
             warnings: Vec::new(),
             unknown_row_fields: Vec::new(),
@@ -1467,6 +1476,7 @@ mod tests {
             },
             listen: Vec::new(),
             installed: Default::default(),
+            events: Default::default(),
             rows: vec![json!({ "id": "plain", "name": "py:plain" })],
             warnings: Vec::new(),
             unknown_row_fields: Vec::new(),
@@ -1695,6 +1705,7 @@ mod tests {
             },
             listen: Vec::new(),
             installed: Default::default(),
+            events: Default::default(),
             rows: vec![json!({ "id": "greeter", "name": "bun:./greeter.ts" })],
             warnings: Vec::new(),
             unknown_row_fields: Vec::new(),

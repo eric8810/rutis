@@ -2,7 +2,7 @@
 
 [English](design-event-mode-catalog-2026-11-20.en.md)
 
-状态：草稿（核心总线原型已在 `crates/rutis` 实现；`rutis-bridge`、`rutis.json` 与 `rutis-host check` 尚未实现）。日期：2026-11-20。
+状态：定稿；步骤 1–4 已实现（0.24）。日期：2026-11-20；状态更新：2026-11-29。
 Issue：[#1324](https://github.com/arcships/rutis/issues/1324)。按本稿实施：§六 拆分的步骤 1–4。
 
 ## 一、现在怎样与要解决什么

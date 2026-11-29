@@ -820,6 +820,9 @@ pub struct RowSchema {
     /// Node runtime has them.
     #[serde(default)]
     pub cordis: bool,
+    /// Exact event names and the dispatch mode the plugin expects.
+    #[serde(default)]
+    pub events: std::collections::BTreeMap<String, rutis::events::Mode>,
 }
 
 /// What a plugin definition declares ([`Process::read_plugin`]): what a
