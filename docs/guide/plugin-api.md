@@ -694,6 +694,23 @@ Cordis 插件用 Cordis 自己的写法：`ctx.emit(thisArg, name, ...)`（以�
 - 监听器在哪个上下文里运行：Rust 监听器以**登记它的** `ctx` 被调用，它在里面登记的东西属于监听器的插件；Go 监听器的 `ctx` 带着发出方的调用链，发出方放弃或这一行卸载时取消，监听器里调用服务时把它传下去。
 - 与 Rust 的 `Ctx::dispose_self` 同一约定：监听器不得等待自己所属的行卸载完成，要卸载就结束监听器之后再做。
 
+### 托管定时器
+
+Node 叶子插件、Bun 和 Python 0.24 起提供 `ctx.timeout(delay, callback)` 与 `ctx.interval(period, callback)`（Rust `Ctx` 也有；Swift/Kotlin 的单行 timer 不在 0.24 承诺）：
+
+| 语言 | 单位 | 返回值 |
+| --- | --- | --- |
+| Node 叶子 / Bun | 毫秒 | `() => void`，同步、幂等取消 |
+| Python | 秒 | `Callable[[], None]`，同步、幂等取消 |
+| Rust | `Duration` | 可 `dispose().await` 的句柄 |
+
+- `timeout` 只触发一次；自然结束后自动从卸载栈摘除。`interval` 是 fixed-delay：上一次回调完成（包括异步回调）后才计下一个周期，不会重叠。
+- 卸下这一行时定时器自动取消，不再触发；`ctx.effect` 里不再启动新回调。已在进行中的回调：Rust/Python 协作取消并等退出；Node/Bun 的 Promise 不能强杀，会等它收尾（挂死时与单行卸载预算 #1323 耦合）。
+- 返回的取消函数可提前停止，重复调用或在回调内部调用都安全。
+- 参数立即校验：`timeout` 要求有限且 `>= 0`，`interval` 要求有限且 `> 0`；Node/Bun 还限制 `<= 2147483647` ms。非法参数同步抛 `RangeError` / `TypeError`。
+- 回调异常/拒绝被捕获，按行报告，不炸共享进程：Node `rutis: timer of row <row> failed: <Error>: <message>`；Python 同款；其他行继续。
+- 原生 Cordis 插件拿到的仍是原生 `ctx`，没有这两个方法；`@cordisjs/plugin-timer` 不受影响。裸 `setTimeout` / `setInterval` / socket / pool 仍是作者责任，卸载不会替你关。
+
 ### 断开
 
 运行时进程或节点连接断开时，它的监听器从总线上撤下，就像它们的插件卸载了：之后的事件不再发给它们（这是"监听器不在了"，不是静默丢失）。正在进行的分发里，发往断开一侧的调用失败一次，错误与服务调用遇到的传输错误相同（`BindingError`）：`parallel` 把它放进 `AggregateError`，`serial` / `waterfall` / `bail` 抛给发出方，`emit` 报告一行。对它的同步等待同样失败。不加调用超时，与服务调用一致。
