@@ -75,6 +75,23 @@ pub fn to_session(error: &ErrorKind) -> Error {
     if let ErrorKind::SyncEventPanicked(inner) = error {
         return to_session(inner);
     }
+    if let ErrorKind::EventModeMismatch {
+        name,
+        actual,
+        expected,
+        ..
+    } = error
+    {
+        return Error::binding(
+            crate::session::code::EVENT_MODE_MISMATCH,
+            error.to_string(),
+            Some(json!({
+                "event": name,
+                "actual": actual.as_str(),
+                "expected": expected.as_str(),
+            })),
+        );
+    }
     match error.wire_name() {
         Some(name) => Error::Remote {
             name: name.into(),
@@ -262,6 +279,27 @@ mod tests {
             Some(
                 json!({ "issues": [{ "path": ["a"], "message": "a should be an integer, got \"x\"" }] })
             )
+        );
+    }
+
+    /// An event-mode mismatch crosses as a `BindingError` with the
+    /// catalog's event, actual mode and expected mode.
+    #[test]
+    fn an_event_mode_mismatch_crosses_with_its_code_and_data() {
+        let error = to_session(&ErrorKind::EventModeMismatch {
+            name: "message".into(),
+            actual: rutis::events::Mode::Emit,
+            expected: rutis::events::Mode::Bail,
+            emitter: "chat".into(),
+        });
+        assert_eq!(error.code(), Some("event-mode-mismatch"));
+        assert_eq!(
+            error.to_string(),
+            "chat: event message dispatched with emit, expected bail: use bail instead"
+        );
+        assert_eq!(
+            error.data(),
+            Some(json!({ "event": "message", "actual": "emit", "expected": "bail" }))
         );
     }
 

@@ -306,7 +306,10 @@ impl EventBus {
     /// `(emitter, name, actual, expected)` through `ctx.error_sink()` and
     /// returns `Ok(())`; under [`EventModePolicy::Error`], returns
     /// `Err(ErrorKind::EventModeMismatch)`.
-    pub(crate) fn check_mode(
+    /// Checked by the session bridge before an `emit` reaches its queue, so
+    /// an `error` policy rejects it before any listener runs
+    /// (`docs/design-event-mode-catalog-2026-11-20.md` §3.3).
+    pub fn check_mode(
         &self,
         ctx: &Ctx,
         name: &str,

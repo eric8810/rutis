@@ -130,6 +130,10 @@ pub mod code {
     /// A row's config does not match its plugin's schema (config schema
     /// design §5.2); its message is `config: <problem>`, one line each.
     pub const BAD_CONFIG: &str = "bad-config";
+    /// An event was dispatched with a mode other than the host's catalog
+    /// expects (event mode catalog design §3.3); its `data` is
+    /// `{event, actual, expected}`.
+    pub const EVENT_MODE_MISMATCH: &str = "event-mode-mismatch";
     /// A row provides a service name someone else already provides (#937):
     /// its message is `<name> is already provided by <holder>: rename one of
     /// them`, its `data` `{service, provider}`.

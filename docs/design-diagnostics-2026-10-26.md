@@ -104,6 +104,7 @@ site: {
 | `bad-frame` | 收到的调用帧带本端不认识的字段（[会话协议规格](protocol-session.md) §9）；只失败该调用，`hello` 失败握手 | `{op, fields}`（`fields` 是字段路径） |
 | `peer-gone` | 调用进行中对面的运行时退出或断开 | `{runtime, reason}` |
 | `bad-config` | 这一行的配置不符合插件的 Schema（[配置 Schema 设计](design-config-schema-2026-10-27.md) §5.2 加的一行） | `{issues: [{path, message}]}`（`path` 的每一项是键或下标） |
+| `event-mode-mismatch` | 事件按目录期望之外的方式派发，目录策略为 `error`（[事件 mode 目录](design-event-mode-catalog-2026-11-20.md) §3.3） | `{event, actual, expected}` |
 
 `SyncWaitCycle`、`AggregateError` 已有自己的类型名，不另设码。码给程序判断，不出现在给人看的那一行文字里。表在实施时可以加行，不改已有的行。
 
