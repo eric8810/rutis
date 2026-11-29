@@ -17,11 +17,11 @@ path = "src/main.rs"
 dylib-plugins = ["dep:rutis-sdk", "dep:rutis-dylib"]
 
 [dependencies]
-rutis = { path = "../rutis", version = "0.23.0" }
+rutis = { path = "../rutis", version = "0.25.0" }
 rutis-agent = { path = "../rutis-agent", version = "0.6.0" }
 aimux-core = "0.3.0"
 aimux-providers = "0.3.0"
 serde_json = "1"
 tokio = { workspace = true }
-rutis-sdk = { path = "../rutis-sdk", version = "0.23.0", optional = true }
-rutis-dylib = { path = "../rutis-dylib", version = "0.23.0", optional = true }
+rutis-sdk = { path = "../rutis-sdk", version = "0.25.0", optional = true }
+rutis-dylib = { path = "../rutis-dylib", version = "0.25.0", optional = true }

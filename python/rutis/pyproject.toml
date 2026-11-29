@@ -1,6 +1,6 @@
 [project]
 name = "rutis"
-version = "0.23.0"
+version = "0.25.0"
 description = "Write rutis plugins in Python, and the runtime that runs them"
 readme = "README.md"
 license = "MIT"

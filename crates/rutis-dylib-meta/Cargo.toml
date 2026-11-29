@@ -2,7 +2,7 @@
 name = "rutis-dylib-meta"
 description = "Read the identity and dependencies of a rutis dylib plugin without loading it"
 edition.workspace = true
-version = "0.23.0"
+version = "0.25.0"
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
