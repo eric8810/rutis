@@ -40,7 +40,9 @@
   - `dylib-windows.yml`：改了 dylib 相关路径或周一时跑；
   - `ci.yml` 的 `specs`：只在改了 `specs/**` 时跑（周一也不例外，#1372）；`sdk-repro`：只有改了 SDK 可复现相关路径或周一才跑；
   - `cordis-latest`、`stress.yml` 的 `fuzz` 与 macOS/Windows `soak-host`：移至周一分支（`weekly=true`）与手动触发（#1375）；
-  - `stress.yml` 的 `events-all`：每晚抽样（`RUTIS_EVENTS_PLACEMENTS=sampled`），周一跑全部（`all`）。它的 `X`（发事件的插件语言）只有 `node`、`node-leaf`、`bun`、`python`、`go`：Swift 的插件只在 macOS 上构建，进不了这个 `ubuntu-24.04` 矩阵；Kotlin 要在每个分片装 JDK 17 并先构建 `:rutis-conformance:fatJar`。两者的 `X` 放置由 `ci.yml` 的 `runtimes-swift`、`runtimes-kotlin` 任务跑（写定的放置，完整运行时抽样），`events-all` 不加这两列（#624）。
+  - `stress.yml` 的 `events-all`：每晚抽样（`RUTIS_EVENTS_PLACEMENTS=sampled`）；`all` 只作为手动发布/深度检查，不再进入常驻 nightly（#1421）。它的 `X`（发事件的插件语言）只有 `node`、`node-leaf`、`bun`、`python`、`go`：Swift 的插件只在 macOS 上构建，进不了这个 `ubuntu-24.04` 矩阵；Kotlin 要在每个分片装 JDK 17 并先构建 `:rutis-conformance:fatJar`。两者的 `X` 放置由 `ci.yml` 的 `runtimes-swift`、`runtimes-kotlin` 任务跑（写定的放置，完整运行时抽样），`events-all` 不加这两列（#624）。
+
+  `sampled` 仍逐条跑 `events.expected.json` 的全部 92 个用例，只抽样语言/路径的放置组合；`all` 才枚举约 22,000 种放置。因此常驻 nightly 仍覆盖事件核心语义、顺序、过滤、卸载与错误场景，丢掉的只是组合深度。
 
   `Cargo.toml`、`Cargo.lock`、`rust-toolchain.toml`、workflow 文件有改动，或者上一次成功运行的提交不在 main 的历史里（main 被改写）时，除 `specs` 外的其余几项全部跑。每周一（UTC 19:00，北京周二 03:00）也同样运行（#576）；`specs` 只在改动触及 `specs/**` 时触发。
 - 失败时 `report` 任务开问题单（§7）。

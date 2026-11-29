@@ -124,8 +124,9 @@ jobs:
                 sdk_repro=true ;;
             esac
           done <<< "${changed:-}"
+          # #1421: all placements are a manual release check, never a
+          # recurring nightly path; every night samples.
           events=sampled
-          if [ "$everything" = true ]; then events=all; fi
 
           {
             echo "base=$base"
