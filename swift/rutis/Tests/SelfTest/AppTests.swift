@@ -365,8 +365,8 @@ struct AppTests {
             }
         }
         XCTAssertTrue(quiet, "the stopped app left \(DialedSocket.live.sessions - sessions) URLSessions and \(DialedSocket.live.heartbeats - heartbeats) heartbeats")
-        XCTAssertLessThanOrEqual(DialedSocket.live.sessions, sessions, "URLSessions left")
-        XCTAssertLessThanOrEqual(DialedSocket.live.heartbeats, heartbeats, "heartbeats left")
+        XCTAssertTrue(DialedSocket.live.sessions <= sessions, "URLSessions left")
+        XCTAssertTrue(DialedSocket.live.heartbeats <= heartbeats, "heartbeats left")
     }
 
     /// A connected app offers `services` and installs its plugins in
