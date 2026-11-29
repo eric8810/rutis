@@ -407,6 +407,7 @@ fn known_fields() -> Vec<(&'static str, Value)> {
         ("listen", Value::Array(Vec::new())),
         ("installed", Value::Object(Map::new())),
         ("rows", Value::Array(Vec::new())),
+        ("events", Value::Object(Map::new())),
     ]
 }
 
@@ -448,7 +449,7 @@ proptest! {
         prop_assert_eq!(
             parse(&text).unwrap_err(),
             format!(
-                "{}: unknown field `{unknown}`, expected one of `format`, `id`, `runtimes`, `listen`, `installed`, `rows` at line {line} column {column}",
+                "{}: unknown field `{unknown}`, expected one of `format`, `id`, `runtimes`, `listen`, `installed`, `rows`, `events` at line {line} column {column}",
                 file().display()
             )
         );
