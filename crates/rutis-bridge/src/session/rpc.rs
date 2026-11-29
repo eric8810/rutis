@@ -3281,13 +3281,30 @@ impl Connection {
                     let answered = incoming.is_some() || awaiting.is_some();
                     (awaiting, incoming, known, answered)
                 };
-                // The caller no longer waits for it.
-                if answered {
-                    waits::answered(&self.0.tag, &id);
-                }
                 drop((awaiting, incoming));
-                if known {
-                    let _ = self.write(Frame::Ack { id });
+                // The caller no longer waits for it. The `ack` (when one is
+                // owed) and the record of the answer are made under the
+                // queue's lock, which `close` takes before it records the
+                // session's end: the model sees this answer before the end,
+                // and never an answer whose `ack` did not go out (#1460).
+                if answered && !known {
+                    // Nothing is sent for a call no `ack` resolves: its mark
+                    // goes without an answer being recorded.
+                    waits::dropped(&self.0.tag, &id);
+                } else if known {
+                    let mut queued = self.0.outbound.queued.lock().unwrap();
+                    if let Err(error) =
+                        self.write_locked(&mut queued, Frame::Ack { id: id.clone() })
+                    {
+                        // No `ack` went out, so nothing is answered here; the
+                        // session ends, and its end takes the mark with it.
+                        drop(queued);
+                        self.close(error);
+                        return Ok(());
+                    }
+                    if answered {
+                        waits::answered(&self.0.tag, &id);
+                    }
                 }
                 return Ok(());
             }
@@ -3445,18 +3462,20 @@ impl Connection {
             &incoming.call,
             Accepted::Invoke(target, method, args) if target.is_empty() && inline_event_op(method, args)
         );
-        // Its caller waits for it synchronously: what it forwards to another
-        // session is checked for wait cycles. Marked before anything can run
-        // or answer it, and outside this session's locks (the table is the
-        // whole process's); a call refused below closes the session, which
-        // drops its marks.
-        if sync {
-            waits::marked(&self.0.tag, &incoming.id);
-        }
         let delivery = {
             let mut calls = self.0.calls.lock().unwrap();
             if let Some(error) = &calls.closed {
                 return Err(error.clone());
+            }
+            // Its caller waits for it synchronously: what it forwards to
+            // another session is checked for wait cycles. Marked before
+            // anything can run or answer it, and under this session's lock:
+            // a session that ends records `ended` under the same lock (and
+            // drops its marks there), so the model never has a mark of a
+            // session that already ended (#1460). A call refused below closes
+            // the session, which drops the mark.
+            if sync {
+                waits::marked(&self.0.tag, &incoming.id);
             }
             calls.admit(incoming.id.strip_prefix(self.remote_prefix()))?;
             let waiter = incoming

@@ -223,6 +223,42 @@ fn an_entry_with_nothing_marked_is_allowed() {
     replay(&events).expect("an entry nobody waits for");
 }
 
+/// A call a `cancel` reached ends without an answer: its mark goes, and a
+/// forward whose chain names it is no call on a marked chain any more (the
+/// model's `RustCancel` without `KeepMark`, #561). Without the drop the
+/// replay keeps the mark and reports a call nobody waits for as an edge
+/// (#1460).
+#[test]
+fn a_dropped_call_clears_its_mark() {
+    let events = || {
+        vec![
+            profile("n1"),
+            marked("n1", "node:1"),
+            forward(
+                "n2",
+                "rust:1",
+                1,
+                &["n1/node:1"],
+                false,
+                Decision::NotWaited {
+                    why: "nothing marked",
+                },
+            ),
+        ]
+    };
+    let mut with_drop = events();
+    with_drop.insert(
+        2,
+        Event::Dropped {
+            session: "n1".into(),
+            id: "node:1".into(),
+        },
+    );
+    replay(&with_drop).expect("a cancelled call waits for nothing");
+    let broken = replay(&events()).expect_err("a call the mark still names");
+    assert!(broken.why.contains("marked call"), "{broken}");
+}
+
 /// What a runtime does while it waits is a constant of the model: a second
 /// greeting that says otherwise is reported.
 #[test]
