@@ -78,6 +78,12 @@ cargo run -p rutis-bridge --features websocket --example smoke -- \
 
 每晚的 stress 工作流还跑两个浸泡测试（link 反复断开重连、进程反复拉起结束），检查文件描述符、线程数不增长、进程都被回收。
 
+## 0.25.0
+
+0.25 保持 0.23 的会话协议 5、插件 API 3 和 `rutis.json` 的 `format` 1。新增移动 SDK 的 custom-link 公开入口、`sessions.open` 的 `maxMessage`，以及可选的单行卸载预算、事件 mode 目录、托管 timer 和更完整的动态等待诊断；默认行为不变。所有包均为 0.25.0；见[发布说明](releases/0.25.0.md)与[迁移到 0.25](migration-0.25.md)。
+
+持久化样本从 0.23.0 复制到 `tests/fixtures/persisted/0.25.0/`，`rutis.json` 用上了 `events`；`rutis.expected.json` 由当前代码重新生成，dsh 的用户层没有变化。0.23.0 及更早的样本与期望不改；`rutis.json` 的 `format` 仍是 1。发布门与发布结果见 tag 上的运行记录。
+
 ## 0.23.0
 
 0.23 是 1.0 前的 beta：会话协议从 4 升到 5（`ack` 帧，取消由被调方恰好结算一次；异步调用用 `awaited` 说明结果会不会被等待；七种实现之间超过 16 MiB 的参数/返回值用 `chunk` 帧分片传输），0.22 及更早的端在握手时被拒，同一部署一起升级；插件 API 仍是 3、`rutis.json` 的 `format` 仍是 1，Rust 公开 API 不删除、不改名。事件与 loader 修了行结束、卸载期间的撤表与投递顺序，事件热路径与 `instance_rows` 做了性能改造，宿主可以用 `UndeclaredPolicy` 拒绝或限定运行时未声明的服务名。所有包均为 0.23.0；见[发布说明](releases/0.23.0.md)与[迁移到 0.23](migration-0.23.md)。

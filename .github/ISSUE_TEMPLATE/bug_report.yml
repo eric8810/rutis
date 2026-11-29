@@ -26,7 +26,7 @@ body:
     id: packages
     attributes:
       label: Packages and versions · 包与版本
-      placeholder: rutis 0.23.0, rutis-bridge 0.23.0, @arcships/rutis-runtime 0.23.0
+      placeholder: rutis 0.25.0, rutis-bridge 0.25.0, @arcships/rutis-runtime 0.25.0
     validations:
       required: true
   - type: input

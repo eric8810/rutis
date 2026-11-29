@@ -1414,7 +1414,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rutis"
-version = "0.23.0"
+version = "0.25.0"
 dependencies = [
  "erased-serde",
  "rutis-macros",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "rutis-bridge"
-version = "0.23.0"
+version = "0.25.0"
 dependencies = [
  "futures-util",
  "getrandom 0.2.17",
@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "rutis-dylib-meta"
-version = "0.23.0"
+version = "0.25.0"
 dependencies = [
  "object",
 ]
@@ -1492,7 +1492,7 @@ dependencies = [
 
 [[package]]
 name = "rutis-loader"
-version = "0.23.0"
+version = "0.25.0"
 dependencies = [
  "libc",
  "rutis",
@@ -1507,7 +1507,7 @@ dependencies = [
 
 [[package]]
 name = "rutis-macros"
-version = "0.23.0"
+version = "0.25.0"
 dependencies = [
  "proc-macro2",
  "quote",

@@ -1,6 +1,6 @@
 {
   "name": "@arcships/rutis-bun",
-  "version": "0.23.0",
+  "version": "0.25.0",
   "description": "The Bun runtime of rutis: runs JavaScript and TypeScript plugins in Bun for a rutis host",
   "license": "MIT",
   "repository": {
