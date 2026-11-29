@@ -51,8 +51,8 @@ on:
         description: The events conformance cases every placement of which runs (RUTIS_EVENTS_CASE, prefixes); empty, all of them in shards
         default: ""
       events:
-        description: Events conformance placements (all, or sampled)
-        default: all
+        description: Events conformance placements (sampled; all is a manual release check)
+        default: sampled
   # nightly.yml passes weekly=true on Monday and weekly=false on other nights (#1375).
   workflow_call:
     inputs:
