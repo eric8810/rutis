@@ -499,6 +499,8 @@ Cleanups have a deadline, 10 seconds by default. Change it with `--shutdown-time
 
 `rutis-host` passes the deadline to the runtime processes it starts (in `RUTIS_SHUTDOWN_TIMEOUT`). When `rutis-host` itself is ended without stopping them (`kill -9`, a crash), each runtime sees its connection close, unloads its rows itself within that deadline, and exits, whatever its plugins left running; on Windows they end with `rutis-host` (a Job Object), without their cleanups. Also when a plugin keeps a runtime busy (a handler that never returns, so the runtime can run nothing else): a second after the deadline the runtime ends itself, without the cleanups it could not run. The deadline counts from when the runtime sees its connection close, which it sees on a thread of its own (the Node and Bun runtimes' I/O thread, which tells a watchdog thread; the Python runtime's thread that reads its connection).
 
+A single-row `rows.unload` has an optional budget too: `RUTIS_ROW_UNLOAD_TIMEOUT` (seconds, unlimited by default) bounds only that row's user cleanups (`ctx.effect` and the cleanup `apply` returns). On expiry the runtime stops waiting for the stuck cleanup, skips the remaining user cleanups, finishes the service/listener/exporter withdrawals, and writes one line `runtime <node|bun|py>: cleanup of row <row> did not finish within <n> s; ...`. The stuck old code may still run in the background; isolate the row in its own runtime instance when hard isolation is needed. With the default unset, behavior is unchanged. See [per-row unload budget](../design-row-unload-budget-2026-11-20.en.md).
+
 | Exit status | Meaning |
 | --- | --- |
 | 0 | Ended normally, including after a signal once every cleanup finished. |

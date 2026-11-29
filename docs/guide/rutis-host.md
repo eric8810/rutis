@@ -497,7 +497,8 @@ rutis-host: warning: weather: config: cty is not a config key (did you mean city
 
 清理的总时长有截止时间，默认 10 秒，用 `--shutdown-timeout <秒>` 或环境变量 `RUTIS_SHUTDOWN_TIMEOUT` 修改（命令行优先，可以是小数，必须大于 0）。超过截止时间，或在停止过程中再收到一次信号（再按一次 Ctrl-C），`rutis-host` 打印还在停止的插件，结束运行时进程和它们启动的进程（不再等它们的清理），立即退出。启动失败时，已经起来的部分也按同样的规则关闭。
 
-`rutis-host` 把截止时间传给它启动的运行时进程（环境变量 `RUTIS_SHUTDOWN_TIMEOUT`）。`rutis-host` 自己没来得及停止它们就结束了（`kill -9`、崩溃）时，每个运行时发现连接断开，在这个截止时间内自己卸载各行，然后退出，不管插件留下了什么；Windows 上它们随 `rutis-host` 一起结束（Job Object），清理不执行。插件让运行时一直在忙（处理函数不返回，运行时别的什么都做不了）时也一样：截止时间过后再过一秒，运行时自己结束，跑不了的清理不再执行。截止时间从运行时发现连接断开时算起，它在一个单独的线程上发现这件事（Node 和 Bun 运行时是负责读写的线程，再告诉一个看门狗线程；Python 运行时是读连接的线程）。
+`rutis-host` 把截止时间传给它启动的运行时进程（环境变量 `RUTIS_SHUTDOWN_TIMEOUT`）。单行 `rows.unload` 另有可选预算：`RUTIS_ROW_UNLOAD_TIMEOUT`（秒，默认不设限）只约束这一行的用户清理（`ctx.effect` 与 `apply` 返回的清理）；到点后运行时停止等待卡住的清理、跳过余下用户清理、跑完服务/监听器/导出器撤回，并写一行 `runtime <node|bun|py>: cleanup of row <row> did not finish within <n> s; ...`。卡住的旧代码可能仍在后台，需要硬隔离就把它放进独立运行时实例；默认不设限时行为不变。详见[单行卸载预算](../design-row-unload-budget-2026-11-20.md)。
+`rutis-host` 自己没来得及停止它们就结束了（`kill -9`、崩溃）时，每个运行时发现连接断开，在这个截止时间内自己卸载各行，然后退出，不管插件留下了什么；Windows 上它们随 `rutis-host` 一起结束（Job Object），清理不执行。插件让运行时一直在忙（处理函数不返回，运行时别的什么都做不了）时也一样：截止时间过后再过一秒，运行时自己结束，跑不了的清理不再执行。截止时间从运行时发现连接断开时算起，它在一个单独的线程上发现这件事（Node 和 Bun 运行时是负责读写的线程，再告诉一个看门狗线程；Python 运行时是读连接的线程）。
 
 | 退出码 | 含义 |
 | --- | --- |
