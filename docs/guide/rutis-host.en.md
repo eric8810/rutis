@@ -329,6 +329,8 @@ A waiting row says what it waits for and why (from 0.17.2, #676). Waiting for it
 | `waiting for llm (row model, which provides it, is disabled)` | The row that provides it is disabled; written so only when that row's plugin has been resolved (another row enabling the same plugin, say), otherwise as `no enabled row provides it` above |
 | `waiting for llm (row model's runtime py is down)` / `… is not running yet` / `(row model waits for its runtime gpu)` | The row that provides it waits for its own runtime (a remote runtime's state the host does not know: it only says it waits) |
 | `waiting for bsvc (row b waits for asvc too: they inject each other)` | Two rows `inject` each other's services; neither starts |
+| `waiting for asvc (rows a, b, c wait for each other: a waits for bsvc from b, b waits for csvc from c, c waits for asvc from a; break the cycle in their inject)` | A confirmed cycle of three or more rows, with the whole path; over 8 hops it says `and N more` |
+| `waiting for asvc (a waits for bsvc from b; nothing declares asvc yet; unstarted row b may provide services once it runs; declare provides or check why b has not started)` | A wait chain reaches a service nobody declares while an unstarted row may provide it; this is a lead, not a confirmed cycle |
 | `waiting for llm (row model waits too, for x)` | The row that provides it waits itself |
 | `waiting for llm (row model is starting)` / `(row model has not provided it)` | The row that provides it is starting; or runs but has not provided it (one running on a connection's far end while the connection is down, say) |
 | `waiting for its services` | When rutis cannot say what it waits for |

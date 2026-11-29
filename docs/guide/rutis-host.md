@@ -329,6 +329,8 @@ rutis-host: listening on <监听器名> <地址:端口>
 | `waiting for llm (row model, which provides it, is disabled)` | 提供它的行被禁用；只在这一行的插件已经解析过时这样写（例如另一行启用了同一个插件），否则是上面 `no enabled row provides it` 那种写法 |
 | `waiting for llm (row model's runtime py is down)` / `… is not running yet` / `(row model waits for its runtime gpu)` | 提供它的行在等自己的运行时（宿主不知道远程运行时的状态，只写在等它） |
 | `waiting for bsvc (row b waits for asvc too: they inject each other)` | 两行互相 `inject` 对方的服务，谁也起不来 |
+| `waiting for asvc (rows a, b, c wait for each other: a waits for bsvc from b, b waits for csvc from c, c waits for asvc from a; break the cycle in their inject)` | 三行及以上的已确认环，列出完整路径；超过 8 跳写 `and N more` |
+| `waiting for asvc (a waits for bsvc from b; nothing declares asvc yet; unstarted row b may provide services once it runs; declare provides or check why b has not started)` | 等待链落到无人声明的服务，且有未启动的行可能提供它；这是排障线索，不是已确认环 |
 | `waiting for llm (row model waits too, for x)` | 提供它的行自己也在等 |
 | `waiting for llm (row model is starting)` / `(row model has not provided it)` | 提供它的行正在启动；或在运行但还没有提供（例如它在连接的对面运行，连接断了） |
 | `waiting for its services` | rutis 说不出在等什么时 |
