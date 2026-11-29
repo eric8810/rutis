@@ -82,12 +82,6 @@ async fn dispose_right_after_mounting() {
 }
 
 /// guarantee: core/D6, core/D7
-#[tokio::test]
-async fn a_dispose_right_after_mounting_ends_on_current_thread() {
-    dispose_right_after_mounting().await;
-}
-
-/// guarantee: core/D6, core/D7
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_dispose_right_after_mounting_ends_on_multi_thread() {
     dispose_right_after_mounting().await;
@@ -136,12 +130,6 @@ async fn dispose_during_a_restart() {
     );
     assert_eq!(state.applies.load(Ordering::SeqCst), 1);
     assert_eq!(view.state().state, FiberState::Disposed);
-}
-
-/// guarantee: core/D6, core/D7
-#[tokio::test]
-async fn a_dispose_during_a_restart_ends_on_current_thread() {
-    dispose_during_a_restart().await;
 }
 
 /// guarantee: core/D6, core/D7
@@ -607,12 +595,6 @@ async fn restart_queued_before_a_dispose() {
 }
 
 /// guarantee: core/D6, core/D7
-#[tokio::test]
-async fn a_restart_queued_before_a_dispose_leaves_the_cleanup_to_it_on_current_thread() {
-    restart_queued_before_a_dispose().await;
-}
-
-/// guarantee: core/D6, core/D7
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_restart_queued_before_a_dispose_leaves_the_cleanup_to_it_on_multi_thread() {
     restart_queued_before_a_dispose().await;
@@ -665,12 +647,6 @@ async fn refresh_queued_before_a_dispose() {
 }
 
 /// guarantee: core/D6, core/D14
-#[tokio::test]
-async fn a_refresh_queued_before_a_dispose_leaves_the_cleanup_to_it_on_current_thread() {
-    refresh_queued_before_a_dispose().await;
-}
-
-/// guarantee: core/D6, core/D14
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_refresh_queued_before_a_dispose_leaves_the_cleanup_to_it_on_multi_thread() {
     refresh_queued_before_a_dispose().await;
@@ -715,12 +691,6 @@ async fn two_restarts_queued_before_a_dispose() {
         errors.lock().unwrap()
     );
     assert_eq!(applies.load(Ordering::SeqCst), 1);
-}
-
-/// guarantee: core/D6, core/D7
-#[tokio::test]
-async fn two_restarts_queued_before_a_dispose_both_report_it_on_current_thread() {
-    two_restarts_queued_before_a_dispose().await;
 }
 
 /// guarantee: core/D6, core/D7
@@ -780,12 +750,6 @@ async fn restart_behind_a_refresh_that_disposes() {
         errors.lock().unwrap()
     );
     assert_eq!(applies.load(Ordering::SeqCst), 1);
-}
-
-/// guarantee: core/D6, core/D7
-#[tokio::test]
-async fn a_restart_behind_a_refresh_that_disposes_reports_it_on_current_thread() {
-    restart_behind_a_refresh_that_disposes().await;
 }
 
 /// guarantee: core/D6, core/D7

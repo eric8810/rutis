@@ -914,3 +914,11 @@ Evaluated under standard Q11.3. **Adopted** methods already run; **partly adopte
 | Full disk, fd limit, OOM injection | Not adopted | The matching risks in §4 are all low likelihood; reconsider when users report such problems |
 | Extracting the register from docs automatically, enforced in CI | Not adopted | The content-level rule tracker and `tools/formal-trace*.mjs` were retired in #1372; `tools/check-guarantees.mjs` now runs only a lightweight forward form check on the 40 core promises (#1376) |
 | A TOML DSL for end-to-end scenarios | Not adopted | Few scenarios; Rust is simpler. Reconsider over 15 scenarios, or when non-Rust contributors need to write them |
+
+
+### 8.7 Rust kernel test convergence (2026-11-29, #1373)
+
+- Removed six `current_thread`/`multi_thread` hand-written pairs from `crates/rutis/tests/core/load_window.rs`, keeping the `multi_thread` versions; `core/D6` and `core/D7` evidence now lists only the kept ones.
+- Removed `contract.rs::apply_panics_complete_and_roll_back_current_thread` and `generation_registration.rs::rejects_late_registration_current_thread`, keeping the multi-thread / explicit multi-thread runtime versions.
+- Kept: the Cordis parity cases in `parity.rs` (each names its original spec line and remains the parity source), the current-thread-only restart/update cases in `load_window.rs` (no multi-thread counterpart; they pin deterministic scheduling), and the models in `fiber/shuttle_tests.rs` (formal-verification evidence).
+- These deletions change no assertion or behavior; `cargo test -p rutis --test core` passes 358 tests and `check-guarantees.mjs` reports 0 problems.

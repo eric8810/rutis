@@ -914,3 +914,10 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 | 磁盘满、fd 上限、OOM 注入 | 不采用 | §4 中对应的风险都是低可能性；用户报告相关问题时再考虑 |
 | 登记表从文档自动抽取、CI 强制核对 | 不采用 | 原内容级规则追踪表与 `tools/formal-trace*.mjs` 已在 #1372 退役；`tools/check-guarantees.mjs` 仅对 40 条核心承诺做轻量正向形式核对（#1376） |
 | 端到端场景的 TOML DSL | 不采用 | 场景数量少，用 Rust 直接写更简单；场景超过 15 个，或非 Rust 贡献者需要写场景时再考虑 |
+
+### 8.7 Rust 内核测试收敛（2026-11-29，#1373）
+
+- 删除 `crates/rutis/tests/core/load_window.rs` 的 6 组 `current_thread`/`multi_thread` 手写对，保留 `multi_thread` 版本；`core/D6`、`core/D7` 的证据同步只列保留项。
+- 删除 `contract.rs::apply_panics_complete_and_roll_back_current_thread` 与 `generation_registration.rs::rejects_late_registration_current_thread`，保留 multi-thread/显式 multi-thread runtime 版本。
+- 不删除的：`parity.rs` 的 Cordis 对拍用例（每条标注原 spec 行号，仍是对拍事实源）、`load_window.rs` 里只存在 current-thread 的 restart/update 用例（没有配对的 multi-thread 版本，用于确定性调度）、`fiber/shuttle_tests.rs` 的模型（形式化验证证据）。
+- 这批删除不改变断言或行为，只去掉同一断言的两种运行时包装；`cargo test -p rutis --test core` 358 项通过，`check-guarantees.mjs` 0 problems。

@@ -1257,11 +1257,6 @@ async fn apply_panic_regression() {
 }
 
 /// guarantee: core/D30
-#[tokio::test(flavor = "current_thread")]
-async fn apply_panics_complete_and_roll_back_current_thread() {
-    apply_panic_regression().await;
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn apply_panics_complete_and_roll_back_multi_thread() {
     apply_panic_regression().await;
