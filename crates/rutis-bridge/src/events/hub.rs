@@ -720,8 +720,18 @@ impl SessionEvents {
             // No bus: `events.on` registered nothing, so no listener hears it.
             return Ok(Value::Undefined);
         };
+        let emitter = row.clone().unwrap_or_else(|| self.runtime.clone());
+        if mode == Mode::Emit {
+            // Before the run is queued: an `error` policy must leave no
+            // listener to run, and the runtime must not get a success reply
+            // for a dispatch the bus rejected (design §3.3).
+            ctx.events()
+                .check_mode(&ctx, &name, mode, Some(&emitter))
+                .map_err(|error| to_session(&error))?;
+        }
         let mut dispatch = Dispatch::new(name.clone(), mode, from_wire(args));
         dispatch.origin = Some(self.origin);
+        dispatch.emitter = Some(emitter);
         dispatch.filter = filter
             .map(|filter| selector(filter, name.clone(), mode.is_sync() || sync, self.origin));
         dispatch.terminal = match sync {

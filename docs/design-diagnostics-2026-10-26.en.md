@@ -104,6 +104,7 @@ An error a plugin throws itself keeps whatever `code` it has. `BindingError`s th
 | `bad-frame` | A received call frame carries a field this side does not know ([session protocol specification](protocol-session.en.md) §9); only that call fails, `hello` fails the handshake | `{op, fields}` (`fields` are field paths) |
 | `peer-gone` | The runtime on the other side exited or disconnected during the call | `{runtime, reason}` |
 | `bad-config` | A row's config does not match its plugin's schema (added by the [config schema design](design-config-schema-2026-10-27.en.md) §5.2) | `{issues: [{path, message}]}` (the items of `path` are keys or indices) |
+| `event-mode-mismatch` | An event is dispatched with a mode other than the catalog's, under the `error` policy ([event mode catalog](design-event-mode-catalog-2026-11-20.en.md) §3.3) | `{event, actual, expected}` |
 
 `SyncWaitCycle` and `AggregateError` already have their own type names and get no code. Codes are for programs and do not appear in the line of text meant for people. Rows can be added to the table during implementation; existing rows do not change.
 
