@@ -3708,15 +3708,17 @@ impl Connection {
     /// does not take, a message over the channel's limit) is answered with
     /// an error saying why instead (#675).
     fn respond_to(&self, id: String, result: Reply, call: Option<&str>) {
-        waits::answered(&self.0.tag, &id);
         // A call a cancel resolved while it ran is answered by the `ack`
         // already written: its result is dropped here, which releases what
-        // the result held, and no reply follows (#1099).
+        // the result held, and no reply follows (#1099). The wait table's
+        // mark goes with it, but an answer nobody receives is not recorded
+        // as one (#1460).
         {
             let mut calls = self.0.calls.lock().unwrap();
             let suppressed = calls.suppressed.remove(&id);
             calls.running.remove(&id);
             if suppressed {
+                waits::dropped(&self.0.tag, &id);
                 return;
             }
         }
@@ -3728,6 +3730,9 @@ impl Connection {
             // answer's future holds the connection that made it, so that
             // entry would keep the session alive for good (#1216).
             if self.0.calls.lock().unwrap().closed.is_some() {
+                // No answer is sent, so none is recorded; the session's end
+                // cleared its marks (#1460).
+                waits::dropped(&self.0.tag, &id);
                 return;
             }
             let (frame, mut grants) = match &result {
@@ -3769,7 +3774,7 @@ impl Connection {
                 Err(error) => {
                     self.ungrant(std::mem::take(&mut grants));
                     serde_json::to_vec(&Frame::Throw {
-                        id,
+                        id: id.clone(),
                         error: error.into(),
                     })
                     .map_err(transport)
@@ -3777,7 +3782,15 @@ impl Connection {
             };
             match bytes {
                 Ok(bytes) => match self.write_bytes_locked(&mut queued, bytes) {
-                    Ok(()) => Ok(()),
+                    Ok(()) => {
+                        // Recorded now, under the queue's lock: a session
+                        // that ends next (which records `ended` under the
+                        // same lock) ends after this answer in the model
+                        // too, and an answer dropped above was not recorded
+                        // (#1460).
+                        waits::answered(&self.0.tag, &id);
+                        Ok(())
+                    }
                     Err(error) => {
                         // Nothing went out, and the session may have ended
                         // while the answer was encoded: give back what it
