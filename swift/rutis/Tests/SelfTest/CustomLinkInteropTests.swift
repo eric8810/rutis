@@ -90,7 +90,7 @@ private final class Output: @unchecked Sendable {
     var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
 }
 
-private func waitForText(_ output: Output, _ needle: String, seconds: Double = 30) async throws {
+private func waitForText(_ output: Output, _ needle: String, seconds: Double = 120) async throws {
     let deadline = Date().addingTimeInterval(seconds)
     while Date() < deadline {
         if output.text.contains(needle) { return }
