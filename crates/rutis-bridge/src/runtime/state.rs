@@ -353,8 +353,8 @@ mod tests {
         use crate::channel::PeerId;
         use crate::session::{Connection, Endpoint, Error};
         use crate::{LocalId, Session};
-        use rutis::Ctx;
         use rutis::host::CtxHost;
+        use rutis::Ctx;
 
         let root = Ctx::root().unwrap();
         root.provide(LocalId(PeerId::new("main").unwrap())).unwrap();

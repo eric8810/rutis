@@ -1058,7 +1058,7 @@ impl Processes {
     #[doc(hidden)]
     pub fn held_at(pid: u32) -> (Self, HeldProcess) {
         let (processes, held) = Self::held();
-        let _ = held.0.5.set(pid);
+        let _ = held.0 .5.set(pid);
         (processes, held)
     }
 }
