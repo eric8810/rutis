@@ -14,7 +14,7 @@ use rutis_loader::report::{CycleLink, EntryInfo, EntryStatus, Wait, WaitReason};
 use rutis_loader::resolve::Declared;
 use rutis_loader::status::describe_waits;
 use rutis_loader::{Builtins, Layer, Loader, LoaderOptions, LoaderPlugin, Patch};
-use rutis_test_support::{Guard, HANG_GUARD};
+use rutis_test_support::{within, Guard, HANG_GUARD};
 use serde_json::{json, Value};
 
 /// A service that answers nothing.
@@ -607,7 +607,10 @@ impl rutis::Plugin for SlowProvider {
     }
 
     async fn apply(&self, ctx: &Ctx, (): ()) -> rutis::Result {
-        self.started.notify_waiters();
+        // `notify_one`, not `notify_waiters`: it stores a permit, so the
+        // start cannot be lost when it fires before the test polls
+        // `notified()`.
+        self.started.notify_one();
         self.gate.notified().await;
         for name in &self.provides {
             ctx.provide_at(host_key(name), Arc::new(Nothing) as Arc<dyn HostDispatch>)?;
@@ -678,7 +681,7 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
         ]);
         let loader_bg = loader.clone();
         let reconciling = tokio::spawn(async move { loader_bg.reconcile(layer(rows), None).await });
-        started.notified().await;
+        within("row c to start", started.notified()).await;
         let b = waits(&loader, "b", |waits| {
             waits
                 .iter()
@@ -704,9 +707,14 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
             formatted("a", &a),
             "a: waiting for bsvc (row b waits too, for csvc)"
         );
-        gate.notify_waiters();
-        reconciling.await.unwrap().unwrap();
-        root.shutdown().await.unwrap();
+        gate.notify_one();
+        within("the first reconcile", reconciling)
+            .await
+            .unwrap()
+            .unwrap();
+        within("the root to shut down", root.shutdown())
+            .await
+            .unwrap();
     }
 
     // 2. Ordinary missing service when an `announces: true` row is already Active,
@@ -718,7 +726,9 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
             { "id": "store", "name": "provider", "inject": ["blob"], "config": { "announces": true } },
             { "id": "weather", "name": "provider", "inject": ["lmm"] },
         ]);
-        loader.reconcile(layer(rows), None).await.unwrap();
+        within("the second reconcile", loader.reconcile(layer(rows), None))
+            .await
+            .unwrap();
         let store = waits(&loader, "store", |waits| !waits.is_empty()).await;
         let weather = waits(&loader, "weather", |waits| !waits.is_empty()).await;
         assert_eq!(
@@ -742,7 +752,9 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
             formatted("weather", &weather),
             "weather: waiting for lmm (nothing provides it yet; did you mean llm?)"
         );
-        root.shutdown().await.unwrap();
+        within("the root to shut down", root.shutdown())
+            .await
+            .unwrap();
     }
 
     // 3. Cross-isolate rows: `a` isolates `bsvc` privately, so `b` (outside
@@ -753,7 +765,9 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
             { "id": "a", "name": "provider", "inject": ["bsvc"], "isolate": { "bsvc": true }, "config": { "provides": ["asvc"] } },
             { "id": "b", "name": "provider", "inject": ["asvc"], "config": { "provides": ["bsvc"] } },
         ]);
-        loader.reconcile(layer(rows), None).await.unwrap();
+        within("the third reconcile", loader.reconcile(layer(rows), None))
+            .await
+            .unwrap();
         let a = waits(&loader, "a", |waits| !waits.is_empty()).await;
         let b = waits(&loader, "b", |waits| !waits.is_empty()).await;
         assert_eq!(
@@ -778,6 +792,8 @@ async fn ordinary_waits_and_cross_isolate_rows_produce_no_false_positives() {
             formatted("b", &b),
             "b: waiting for asvc (row a waits too, for bsvc)"
         );
-        root.shutdown().await.unwrap();
+        within("the root to shut down", root.shutdown())
+            .await
+            .unwrap();
     }
 }
