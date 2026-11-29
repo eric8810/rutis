@@ -123,6 +123,8 @@ class Warmer {
 
 ## 3. 接入 rutis
 
+如果应用有自己的连接层（RCP、私有传输），用 `RutisApp(link:)` 把已准入的通道交给 SDK；见[自定义通道](custom-link.md)。
+
 ```kotlin
 @Serializable
 data class NotifyConfig(val channel: String = "rutis")

@@ -122,6 +122,8 @@ public final class Warmer: @unchecked Sendable {
 
 ## 3. 开始与停止
 
+如果应用有自己的连接层（RCP、私有传输），用 `RutisApp(link:)` 把已准入的通道交给 SDK；见[自定义通道](custom-link.md)。
+
 ```swift
 import Rutis
 
