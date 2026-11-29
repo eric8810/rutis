@@ -212,19 +212,29 @@ fn python_throws() -> String {
         .into()
 }
 
-/// Write `text` to `path`, its modification time later than any before:
-/// two edits within one tick of the clock are two changes.
+/// Write `text` to `path` atomically, its modification time later than any
+/// before: `dev`'s poll of the project sees one change, not the text and
+/// then the time (two changes, two reloads: #1462), and two edits within one
+/// tick of the clock are two changes.
 fn edit(path: &Path, text: &str) {
     static LATER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, text).unwrap();
     let ahead = LATER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    // Beside the file, then renamed over it: `project::sources` skips names
+    // starting with `.`, so the scan never sees the text before its time.
+    let temp = path.with_file_name(format!(
+        ".{}.edit-{}-{ahead}",
+        path.file_name().unwrap().to_string_lossy(),
+        std::process::id()
+    ));
+    std::fs::write(&temp, text).unwrap();
     std::fs::File::options()
         .write(true)
-        .open(path)
+        .open(&temp)
         .unwrap()
         .set_modified(SystemTime::now() + Duration::from_secs(ahead))
         .unwrap();
+    std::fs::rename(&temp, path).unwrap();
 }
 
 /// The project of `lang` in `dir`, with its dev file: `weather` (the
