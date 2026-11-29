@@ -163,7 +163,7 @@ let flushing = false
 let testEnded
 if (typeof globalThis.Bun !== 'undefined') {
   const { onTestFinished, beforeEach } = await import('bun:test')
-  beforeEach(() => { ended = false })
+  beforeEach(() => { ended = false; pending = new Set() })
   // Outside a test (a file's top level, `beforeAll`), Bun has no test to
   // end: nothing runs.
   //
@@ -190,7 +190,7 @@ if (typeof globalThis.Bun !== 'undefined') {
   }
 } else if (process.env.NODE_TEST_CONTEXT || process.execArgv.includes('--test')) {
   const { after, beforeEach } = await import('node:test')
-  beforeEach(() => { ended = false })
+  beforeEach(() => { ended = false; pending = new Set() })
   testEnded = fn => after(async () => {
     ended = true
     flushing = true
@@ -207,6 +207,13 @@ let control
 // once nothing keeps the process running.
 let held
 let out = 0
+// The releases of the calls the test running now made whose reply has not
+// come: the test's end releases them too (host's hook, below), where the
+// hook is certain to run. A call that went out just as the test's timeout
+// ended it can have its own hook dropped by node:test, and then only this
+// keeps the session — and with it `node --test` — from running to the
+// tool's own call limit (#1457).
+let pending = new Set()
 function hold() {
   // The test that made this call is over (it failed at its timeout, say):
   // the call keeps nothing running, and its `after` hooks ran already, so
@@ -217,12 +224,16 @@ function hold() {
   const release = () => {
     if (!holding) return
     holding = false
+    pending.delete(release)
     if (--out === 0) held?.unref()
   }
   // From inside the hooks that end the test (unload a host, say), the reply
   // releases it: a hook registered here would not run (the test is over),
   // and Bun should not take hooks from inside a hook.
-  if (!ended) testEnded?.(release)
+  if (!ended) {
+    pending.add(release)
+    testEnded?.(release)
+  }
   return release
 }
 // `target`: the driver itself (''), or a service by its name.
@@ -516,7 +527,20 @@ export function host({ services = {} } = {}) {
         timer.unref?.()
       }),
     ])
-    return settled.finally(() => clearTimeout(timer))
+    return settled.finally(() => {
+      clearTimeout(timer)
+      // Whatever this test left out (its timeout ended the test as the call
+      // went out, say) keeps nothing of it running now: release those calls'
+      // holds here, where the end of the test is certain (#1457).
+      //
+      // Every call of the test, not this host's: a hold is the session's (one
+      // host, `held`, for the whole process, its `outgoing` given no host), and
+      // `pending` is per test, cleared at `beforeEach`. The hosts of one test
+      // end together, so each hook releases what the others' would — and the
+      // one that is left is the one whose per-call hooks `node:test` dropped,
+      // which a per-host release would leave held.
+      for (const release of [...pending]) release()
+    })
   })
 
   function loaded(id, plugin, withdrawOwn, received = false) {
