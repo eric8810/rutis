@@ -2,7 +2,7 @@
 
 [English](design-dynamic-cycle-diagnostics-2026-11-20.en.md)
 
-状态：定稿，已实现（0.24）。日期：2026-11-20（同日修订：补充语义边界与非原子快照瞬态说明，并按形式化验证设计明确属性测试验证选择）；状态更新：2026-11-29。基准：0.23.0。
+状态：定稿，已实现（0.25）。日期：2026-11-20（同日修订：补充语义边界与非原子快照瞬态说明，并按形式化验证设计明确属性测试验证选择）；状态更新：2026-11-29。基准：0.23.0。
 Issue：[#1326](https://github.com/arcships/rutis/issues/1326)。按本稿实施：[#1326](https://github.com/arcships/rutis/issues/1326)（§六 拆分）。
 依据：[设计哲学](design-philosophy.md) §七、§八（依赖环诊断）；[设计稿约定](design-docs.md)；[诊断设计](design-diagnostics-2026-10-26.md) §4.5、§4.6、§5.1；[出错信息](design-error-messages-2026-11-03.md) §3.3、§3.5、§4.4（#663 概念预算）；[形式化验证重新设计](design-formal-verification-2026-11-08.md) §2.3、§3.5。
 

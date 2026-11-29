@@ -2,7 +2,7 @@
 
 [中文](design-dynamic-cycle-diagnostics-2026-11-20.md)
 
-Status: final, implemented (0.24). Date: 2026-11-20 (same-day revision: clarified semantic boundaries and non-atomic snapshot transients, and recorded the property-based graph verification choice per the formal verification design); status update: 2026-11-29. Base: 0.23.0.
+Status: final, implemented (0.25). Date: 2026-11-20 (same-day revision: clarified semantic boundaries and non-atomic snapshot transients, and recorded the property-based graph verification choice per the formal verification design); status update: 2026-11-29. Base: 0.23.0.
 Issue: [#1326](https://github.com/arcships/rutis/issues/1326). Implemented by: [#1326](https://github.com/arcships/rutis/issues/1326) (split in §6).
 Based on: [design philosophy](design-philosophy.en.md) §7, §8 (dependency cycle diagnostics); [design document conventions](design-docs.en.md); [diagnostics design](design-diagnostics-2026-10-26.en.md) §4.5, §4.6, §5.1; [error messages](design-error-messages-2026-11-03.en.md) §3.3, §3.5, §4.4 (#663 concept budget); [formal verification redesign](design-formal-verification-2026-11-08.en.md) §2.3, §3.5.
 

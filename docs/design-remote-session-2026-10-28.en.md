@@ -130,7 +130,7 @@ interface Near { receive(message: Uint8Array): Promise<void>; end(why: Close): v
 sessions.open(far: Far): Near
 ```
 
-- Since 0.24, `open` also takes an optional second argument, `{ maxMessage }`, that declares this channel's per-message limit; see [the design](design-sessions-open-message-limit-2026-11-28.en.md).
+- Since 0.25, `open` also takes an optional second argument, `{ maxMessage }`, that declares this channel's per-message limit; see [the design](design-sessions-open-message-limit-2026-11-28.en.md).
 
 - The functions in `far` and `near` cross languages by reference (0.18 #687).
 - A session `open` creates is mounted under the plugin that called it: when that plugin unloads, all its sessions unload.

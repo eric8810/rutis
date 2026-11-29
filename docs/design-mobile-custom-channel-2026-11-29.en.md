@@ -2,7 +2,7 @@
 
 [中文](design-mobile-custom-channel-2026-11-29.md)
 
-Status: final, not implemented (0.24; Swift and Kotlin in #1415, #1416). Date: 2026-11-29.
+Status: final, implemented (0.25; Swift and Kotlin in #1415, #1416). Date: 2026-11-29.
 Issue: [#1414](https://github.com/arcships/rutis/issues/1414), parent [#1412](https://github.com/arcships/rutis/issues/1412).
 
 ## 1. What it is like now
@@ -22,7 +22,7 @@ The requirement: an app hands over an already admitted duplex channel; the SDK c
 | D3 | `maxMessage` belongs to `RutisChannel`; `maxTransfer` belongs to the `RutisApp` custom-link configuration | The per-message limit is the transport's rule and only the link knows it; the session's total transfer budget is the app's choice, 256 MiB by default, with an explicit value overriding `RUTIS_MAX_TRANSFER` |
 | D4 | Public channel methods are `async` / `suspend`; the SDK adapts them to the session's blocking reader/writer threads | RCP and modern mobile connection layers are asynchronous; the session still asks only for "one sender, one receiver, close from anywhere". The adapter is inside the SDK and does not impose the SDK's threading model on the app |
 | D5 | Link failures split into `refused` (stop) and retryable (reuse the existing backoff); protocol failures after a channel exists are classified by the session itself | Only the link knows why admission failed. Protocol version, id and capability incompatibility stay with the session handshake, as with the built-in links and every other runtime |
-| D6 | Add public API only; do not change the built-in `connect:` / `listen:` behavior; a 0.24 minor, with public API snapshots, R8 and reproducibility checks | A custom link is an optional extension point. Old apps, plugin API and session protocol 5 do not change |
+| D6 | Add public API only; do not change the built-in `connect:` / `listen:` behavior; a 0.25 minor, with public API snapshots, R8 and reproducibility checks | A custom link is an optional extension point. Old apps, plugin API and session protocol 5 do not change |
 
 **Dropped:** making `Peer` public. That would freeze `Endpoint`, `PeerOptions`, `Value` and `Runtime` into public contracts and let an app bypass `RutisApp`'s plugin installation and service announcement; it is not the entry #1412 needs.
 
@@ -173,7 +173,7 @@ The Kotlin constructor throws `IllegalArgumentException("rutis: maxTransfer must
 | `RutisLinkError` / `RutisLinkException` | public enum | public sealed class | classification of `connect()` only |
 | `RutisChannelError` / `RutisChannelException` | public struct | public class | stable `receive()` reason |
 | `RutisApp` custom init | public | public | additive |
-| `Peer`, `PeerOptions`, internal `Channel` | not public | not public | not promised in 0.24 |
+| `Peer`, `PeerOptions`, internal `Channel` | not public | not public | not promised in 0.25 |
 
 ## 4. Rules
 
@@ -329,7 +329,7 @@ Failure lines are the same as Swift; in Kotlin a non-positive `maxTransfer` thro
 ## 7. Compatibility, semver and checks
 
 - Additive only: `RutisChannel`, `RutisLink`, `RutisLinkError` / `RutisLinkException`, `RutisChannelError` / `RutisChannelException`, and the `RutisApp` custom-link constructor. The built-in `connect:` / `listen:` constructors and existing `RutisApp` behavior are unchanged; plugin API, session protocol 5 and `rutis.json` are unchanged.
-- 0.24 is a minor: the new names are additive; nothing is removed, renamed or given a new meaning. The 0.24 release notes list them as additive, with no migration.
+- 0.25 is a minor: the new names are additive; nothing is removed, renamed or given a new meaning. The 0.25 release notes list them as additive, with no migration.
 - Public API snapshots:
   - Swift `swift/rutis/public-api.txt` gains the protocols, enums and constructor in #1415;
   - Kotlin `kotlin/rutis/rutis/api/jvm/rutis.api` and `api/android/rutis.api` gain the interfaces/classes/constructor descriptors in #1416;
@@ -351,7 +351,7 @@ This issue (#1414) only freezes the API and lifecycle; Swift and Kotlin implemen
 
 ## 9. Explicitly not done
 
-- Do not make `Peer` / `PeerOptions` / the internal `Channel` public; 0.24 promises no session-level public API.
+- Do not make `Peer` / `PeerOptions` / the internal `Channel` public; 0.25 promises no session-level public API.
 - Do not add a built-in transport; RCP, TCP, Bluetooth and the rest are the app's own links.
 - Do not accept tokens, certificates, identity or E2E keys in the session layer.
 - Do not change the behavior, defaults or error classification of the built-in `connect:` / `listen:`.

@@ -1,8 +1,8 @@
-# Migrating to 0.24
+# Migrating to 0.25
 
-[中文](migration-0.24.md)
+[中文](migration-0.25.md)
 
-0.24 is not released yet; this guide records only the differences from 0.23. 0.24 removes and renames no plugin-visible API; session protocol 5 and `rutis.json` `format` 1 are unchanged; no migration is required.
+0.25 is not released yet; this guide records only the differences from 0.23. 0.25 removes and renames no plugin-visible API; session protocol 5 and `rutis.json` `format` 1 are unchanged; no migration is required.
 
 ## Added: custom links in the mobile SDKs (#1414–#1418)
 
@@ -49,6 +49,6 @@ rutis: connected to my-link
 ### Compatibility
 
 - The new API is additive; the old `RutisApp(connect:)` / `listen:`, plugin API, session protocol and `rutis.json` are unchanged.
-- 0.24 does not publish `Peer`/`PeerOptions`; a custom link uses sessions through `RutisApp`.
+- 0.25 does not publish `Peer`/`PeerOptions`; a custom link uses sessions through `RutisApp`.
 - 16 MiB single-frame and 17 MiB `chunked` are verified over the mobile custom link; a call over `maxTransfer` fails only that call.
-- No migration is needed; the complete 0.24.0 release notes are authoritative before release.
+- No migration is needed; the complete 0.25.0 release notes are authoritative before release.

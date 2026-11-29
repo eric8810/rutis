@@ -1,4 +1,4 @@
-# 测试覆盖审计与 0.24 减负收口
+# 测试覆盖审计与 0.25 减负收口
 
 [English](testing-coverage-audit-2026-11-29.en.md)
 

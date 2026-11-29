@@ -696,7 +696,7 @@ Every language has these two listener options: `prepend` puts the listener befor
 
 ### Managed timers
 
-Node leaf plugins, Bun and Python provide `ctx.timeout(delay, callback)` and `ctx.interval(period, callback)` from 0.24 (Rust `Ctx` has them too; single-row timers for Swift/Kotlin are not promised in 0.24):
+Node leaf plugins, Bun and Python provide `ctx.timeout(delay, callback)` and `ctx.interval(period, callback)` from 0.25 (Rust `Ctx` has them too; single-row timers for Swift/Kotlin are not promised in 0.25):
 
 | Language | Unit | Return |
 | --- | --- | --- |
