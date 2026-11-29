@@ -532,6 +532,13 @@ export function host({ services = {} } = {}) {
       // Whatever this test left out (its timeout ended the test as the call
       // went out, say) keeps nothing of it running now: release those calls'
       // holds here, where the end of the test is certain (#1457).
+      //
+      // Every call of the test, not this host's: a hold is the session's (one
+      // host, `held`, for the whole process, its `outgoing` given no host), and
+      // `pending` is per test, cleared at `beforeEach`. The hosts of one test
+      // end together, so each hook releases what the others' would — and the
+      // one that is left is the one whose per-call hooks `node:test` dropped,
+      // which a per-host release would leave held.
       for (const release of [...pending]) release()
     })
   })
