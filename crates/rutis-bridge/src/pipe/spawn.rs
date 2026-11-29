@@ -1051,6 +1051,16 @@ impl Processes {
         let processes = Self(Arc::new(Mutex::new(vec![exit.clone()])));
         (processes, HeldProcess(exit))
     }
+
+    /// [`Processes::held`], its process with id `pid`: for code that reads
+    /// the id a running process has, with no process started.
+    #[cfg(any(test, feature = "testing"))]
+    #[doc(hidden)]
+    pub fn held_at(pid: u32) -> (Self, HeldProcess) {
+        let (processes, held) = Self::held();
+        let _ = held.0.5.set(pid);
+        (processes, held)
+    }
 }
 
 /// One process of [`Processes::held`], running until a test ends it: a
