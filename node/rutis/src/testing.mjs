@@ -49,6 +49,13 @@ export class PluginTestError extends Error {
 }
 
 const FILE = Symbol.for('rutis.plugin-file')
+
+// Opt-in, low-noise lifecycle trace for the intermittent `testing-stuck`
+// failure (#1394): host start/end, load applied/registered/refreshed, row
+// unloads and test end, in order. It carries ids, never services' values.
+const trace = process.env.RUTIS_TRACE
+  ? (event, fields = {}) => console.error(`rutis test trace: ${JSON.stringify({ pid: process.pid, event, ...fields })}`)
+  : () => {}
 // A plugin definition a test double received (`@arcships/rutis/testing`):
 // the runtime hands it over as this handle, and `load` hands it straight
 // back, which mounts it in the runtime that made it
@@ -108,6 +115,7 @@ function starting() {
       const harness = await start({ dispatch, outgoing: hold, signal: controller.signal })
       harness.control.unref()
       held = harness.control
+      trace('host-started')
       return harness.control
     } catch (error) {
       // Given up (the test that asked for the host ended): the load stays
@@ -121,6 +129,7 @@ function starting() {
   promise.then(settle, settle)
   testEnded?.(() => {
     if (settled) return
+    trace('host-start-abandoned')
     givenUp = true
     controller.abort()
     if (started === promise) started = undefined
@@ -433,6 +442,7 @@ export function host({ services = {} } = {}) {
         throw new PluginTestError('the host is unloaded')
       }
       const file = received ? undefined : await fileOf(plugin)
+      trace('load-start', { row: rowId ?? plugin.name ?? null, received })
       await unloaded()
       control = await runtime()
       await unloaded()
@@ -453,25 +463,33 @@ export function host({ services = {} } = {}) {
           id = await ask('load', file, config ?? null, options)
         }
       } catch (error) {
+        trace('load-failed', { row: rowId ?? plugin.name ?? null, code: error?.code ?? null })
         await withdrawOwn()
         throw new PluginTestError(error?.message ?? String(error), { code: error?.code, data: error?.data })
       }
+      trace('load-applied', { row: id })
       const row = loaded(id, received ? { provides } : plugin, withdrawOwn, received)
       await row.refresh()
+      trace('load-refreshed', { row: id })
       rows.push(row)
       await unloaded()
       return row.api
     },
     /** Unload every row, latest first. */
     async unload() {
+      trace('host-unload-start', { rows: rows.length })
       closed = true
       for (const row of [...rows].reverse()) await row.unload()
       await withdrawShared?.()
       withdrawShared = undefined
+      trace('host-unload-end')
     },
     ...emitters(undefined),
   }
-  testEnded?.(() => self.unload())
+  testEnded?.(() => {
+    trace('test-ended')
+    return self.unload()
+  })
 
   function loaded(id, plugin, withdrawOwn, received = false) {
     // This row's test listeners: withdrawn when it unloads.
@@ -508,11 +526,13 @@ export function host({ services = {} } = {}) {
     // test's listeners of it.
     const unload = async () => {
       if (unloaded) return
+      trace('row-unload-start', { row: id })
       unloaded = true
       rows.splice(rows.indexOf(record), 1)
       await ask(received ? 'unloadDefinition' : 'unload', id)
       for (const off of [...mine]) off()
       await withdrawOwn()
+      trace('row-unload-end', { row: id })
     }
     const api = {
       /** The row's id on the host. */
