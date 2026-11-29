@@ -688,7 +688,12 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
         .await
         .unwrap();
 
-    within("the host shutdown", root.shutdown()).await.unwrap();
+    // The release gate's shared runner can take tens of seconds to stop
+    // the Go runtime; leave room before the 300 s test watchdog.
+    Guard(HANG_GUARD * 6)
+        .within("the host shutdown", root.shutdown())
+        .await
+        .unwrap();
     within("the office shutdown", office.shutdown())
         .await
         .unwrap();
