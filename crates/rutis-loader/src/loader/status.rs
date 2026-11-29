@@ -83,7 +83,11 @@ pub struct Runtime {
     pub state: RuntimeState,
     /// Why it is down: how its process ended, or why it could not start.
     pub reason: Option<String>,
-    /// Its process id: a runtime on this machine, while it runs.
+    /// Its process id: a runtime on this machine, while it runs. `None`
+    /// whenever [`Runtime::state`] is [`RuntimeState::Down`] or
+    /// [`RuntimeState::Stopped`]: a process that has ended gives its id up
+    /// as soon as its end is known, before the watcher publishes `Down`
+    /// (#1459).
     pub pid: Option<u32>,
 }
 

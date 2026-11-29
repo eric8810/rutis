@@ -211,13 +211,22 @@ pub struct RuntimeHandle {
 }
 
 impl RuntimeHandle {
-    /// The process id of the runtime's process, while it runs.
+    /// The process id of the runtime's process, while it runs. A process
+    /// whose end is already known (#937) has none, whether or not the
+    /// watcher has moved the runtime to `Down` yet: a runtime that is down
+    /// in [`RuntimeHandle::state`] never reports a process id here (#1459).
     pub fn pid(&self) -> Option<u32> {
-        match self.state() {
-            RuntimeState::Ready(_) | RuntimeState::Starting => self
-                .processes
+        let id = || {
+            self.processes
                 .as_ref()
-                .and_then(|processes| processes.pid()),
+                .and_then(|processes| processes.pid())
+        };
+        match self.state() {
+            // The id outlives the exit until the process is reaped, so a
+            // `Ready` whose process has ended must give none: the same
+            // predicate the loader's `Down` uses (#937).
+            RuntimeState::Ready(process) if !process.ended() => id(),
+            RuntimeState::Starting => id(),
             _ => None,
         }
     }
