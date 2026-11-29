@@ -122,6 +122,8 @@ public final class Warmer: @unchecked Sendable {
 
 ## 3. Start and stop
 
+An app with its own connection layer (RCP, a private transport) hands an admitted channel to the SDK with `RutisApp(link:)`; see [Custom link](custom-link.en.md).
+
 ```swift
 import Rutis
 
