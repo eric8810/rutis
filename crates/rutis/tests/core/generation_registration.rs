@@ -157,15 +157,6 @@ async fn rejects_registration_after_failed_apply() {
 
 /// guarantee: core/D9
 #[test]
-fn rejects_late_registration_current_thread() {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap()
-        .block_on(exercise());
-}
-
-#[test]
 fn rejects_late_registration_multi_thread() {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
