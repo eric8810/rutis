@@ -1137,6 +1137,7 @@ mod tests {
         assert_eq!(go.project, base.join("."));
     }
 
+    /// guarantee: events/mode-catalog
     #[test]
     fn an_events_catalog_is_read_and_validated() {
         let config = HostConfig::parse(
@@ -1155,6 +1156,7 @@ mod tests {
         );
     }
 
+    /// guarantee: events/mode-catalog
     #[test]
     fn a_misspelt_event_mode_names_the_spelling() {
         let error = HostConfig::parse(
@@ -1170,6 +1172,7 @@ mod tests {
         );
     }
 
+    /// guarantee: events/mode-catalog
     #[test]
     fn a_bad_policy_and_reserved_event_are_refused() {
         let policy = HostConfig::parse(

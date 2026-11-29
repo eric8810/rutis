@@ -430,7 +430,7 @@ impl Carried for Client {
 /// What a plugin declares on a session's process.
 #[derive(Clone)]
 pub(super) enum Described {
-    Found(RowSchema),
+    Found(Box<RowSchema>),
     /// The far end does not contain it.
     Missing,
     /// Asking failed: why.
@@ -442,12 +442,12 @@ pub(super) enum Described {
 pub(super) async fn describe(process: &Process, plugin: &str) -> Described {
     if let Some(plugins) = process.plugins() {
         return match plugins.get(plugin) {
-            Some(found) => Described::Found(found.clone()),
+            Some(found) => Described::Found(Box::new(found.clone())),
             None => Described::Missing,
         };
     }
     match process.describe_row(std::path::Path::new(plugin)).await {
-        Ok(found) => Described::Found(found),
+        Ok(found) => Described::Found(Box::new(found)),
         Err(Error::Remote { name, .. }) if name == "NotFound" => Described::Missing,
         Err(error) => Described::Failed(error.to_string()),
     }

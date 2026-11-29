@@ -134,6 +134,7 @@ async fn loader(applied: &Arc<AtomicUsize>) -> (Ctx, Loader) {
     (root, loader)
 }
 
+/// guarantee: events/mode-catalog
 /// A row's declared event modes reach the check report, for the host's
 /// catalog comparison.
 #[tokio::test]

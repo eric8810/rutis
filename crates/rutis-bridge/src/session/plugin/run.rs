@@ -87,7 +87,7 @@ async fn start(
 ) -> Result<(), String> {
     let far = running.far.clone();
     let schema = match describe(&running.process, &plugin).await {
-        Described::Found(schema) => schema,
+        Described::Found(schema) => *schema,
         Described::Missing => {
             return Err(format!(
                 "runtime {far}: this connection does not contain plugin {plugin}"

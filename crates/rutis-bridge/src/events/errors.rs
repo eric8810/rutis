@@ -282,6 +282,7 @@ mod tests {
         );
     }
 
+    /// guarantee: events/mode-catalog
     /// An event-mode mismatch crosses as a `BindingError` with the
     /// catalog's event, actual mode and expected mode.
     #[test]

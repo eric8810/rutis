@@ -357,7 +357,7 @@ impl Resolver for SessionResolver {
             };
             let entry = PathBuf::from(plugin);
             let described = match discover::describe(&process, Path::new(plugin)).await {
-                Described::Found(found) => found,
+                Described::Found(found) => *found,
                 // A local runtime without the plugin: no plugin by this
                 // name (installed where the runtime finds it, it would be).
                 Described::Missing if self.is_local(row) => {
