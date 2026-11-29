@@ -94,6 +94,10 @@ export function stopTestHost() {
   started = undefined
 }
 function runtime() {
+  // A test that timed out may leave a call the host cannot settle; when
+  // the next test starts a host, end the stale one first so its session
+  // does not keep `node --test` alive.
+  if (started && out > 0) stopTestHost()
   started ??= starting()
   return started
 }
