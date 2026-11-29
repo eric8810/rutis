@@ -11,7 +11,7 @@
 #[cfg(feature = "go")]
 use std::io::{Read, Write};
 #[cfg(feature = "go")]
-use std::net::{Shutdown, TcpListener, TcpStream};
+use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -625,7 +625,7 @@ async fn a_python_relay_declares_its_channel_limit() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_go_tcp_relay_declares_its_channel_limit() {
     let dir = tempfile::tempdir().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
 
     let office = kernel("office");
@@ -669,13 +669,12 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
 
     // The Go plugin dials at start; take its stream and mount the office
     // session on the other end.
-    let stream = Guard(HANG_GUARD * 2)
-        .within(
-            "the Go relay connecting",
-            tokio::task::spawn_blocking(move || listener.accept().unwrap().0),
-        )
+    let (stream, _) = Guard(HANG_GUARD * 2)
+        .within("the Go relay connecting", listener.accept())
         .await
         .unwrap();
+    let stream = stream.into_std().unwrap();
+    stream.set_nonblocking(false).unwrap();
     let (channel, frames) = tcp_channel(stream);
     let at_office = office.plugin(Session::new(channel));
 
@@ -689,8 +688,10 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
         .await
         .unwrap();
 
-    root.shutdown().await.unwrap();
-    office.shutdown().await.unwrap();
+    within("the host shutdown", root.shutdown()).await.unwrap();
+    within("the office shutdown", office.shutdown())
+        .await
+        .unwrap();
 }
 
 /// A Python connection plugin opens the session; `relay:contacts` runs on

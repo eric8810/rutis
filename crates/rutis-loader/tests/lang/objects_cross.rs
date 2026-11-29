@@ -254,6 +254,14 @@ struct Fixture {
     _dir: tempfile::TempDir,
 }
 
+/// Swift object cases start a real `swift-multilang` process each; when
+/// two run side by side one process may end while the other is still using
+/// a proxy from it (`runtime swift-multilang exited during the call`).
+/// Run them one at a time; the object cases are about crossing, not about
+/// two Swift processes racing.
+#[cfg(all(feature = "swift", target_os = "macos"))]
+static SWIFT_OBJECTS: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Node and Python, and the runtime `other` (`bun`, `go`, `swift` or
 /// `kt`) when there is one.
 async fn fixture(other: Option<&str>) -> Fixture {
@@ -589,6 +597,13 @@ fn other<'a>(owner: &'a str, holder: &'a str) -> Option<&'a str> {
 }
 
 async fn objects_cross(owner: &str, holder: &str) {
+    #[cfg(all(feature = "swift", target_os = "macos"))]
+    let _swift = if owner == "swift" || holder == "swift" {
+        Some(SWIFT_OBJECTS.lock().await)
+    } else {
+        None
+    };
+
     let other = other(owner, holder);
     if !enabled(other.unwrap_or("node")) {
         return;
@@ -784,6 +799,13 @@ async fn runtime_exited(owner: &str) {
     if !enabled(owner) {
         return;
     }
+    #[cfg(all(feature = "swift", target_os = "macos"))]
+    let _swift = if owner == "swift" {
+        Some(SWIFT_OBJECTS.lock().await)
+    } else {
+        None
+    };
+
     let fixture = fixture(Some(owner)).await;
     fixture
         .loader
