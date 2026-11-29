@@ -919,5 +919,6 @@ E2E 发现并修复：#225、#226（#261、#217）。Node 最低版本降到 22�
 
 - 删除 `crates/rutis/tests/core/load_window.rs` 的 6 组 `current_thread`/`multi_thread` 手写对，保留 `multi_thread` 版本；`core/D6`、`core/D7` 的证据同步只列保留项。
 - 删除 `contract.rs::apply_panics_complete_and_roll_back_current_thread` 与 `generation_registration.rs::rejects_late_registration_current_thread`，保留 multi-thread/显式 multi-thread runtime 版本。
-- 不删除的：`parity.rs` 的 Cordis 对拍用例（每条标注原 spec 行号，仍是对拍事实源）、`load_window.rs` 里只存在 current-thread 的 restart/update 用例（没有配对的 multi-thread 版本，用于确定性调度）、`fiber/shuttle_tests.rs` 的模型（形式化验证证据）。
+- `parity.rs` 删除 4 条已被 `contract.rs`/`load_window.rs` 覆盖的用例：`inertia_lock_1/2/3`（装载惯性、重新 provide、provider dispose 驱逐）与 `plugin_error`（apply 失败回滚与 StartFailed sink）；对应事实源保留在 `contract.rs::apply_failure_rolls_back`、`::eviction_order`、`load_window.rs` 的门控用例。
+- 不删除的：`parity.rs` 的其余 Cordis 对拍用例（每条标注原 spec 行号，仍是对拍事实源）、`load_window.rs` 里只存在 current-thread 的 restart/update 用例（没有配对的 multi-thread 版本，用于确定性调度）、`fiber/shuttle_tests.rs` 的模型（形式化验证证据）。
 - 这批删除不改变断言或行为，只去掉同一断言的两种运行时包装；`cargo test -p rutis --test core` 358 项通过，`check-guarantees.mjs` 0 problems。
