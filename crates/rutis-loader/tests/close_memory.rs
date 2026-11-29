@@ -9,11 +9,12 @@
 //! may allocate beside the one measured. Print the numbers with
 //! `cargo test -p rutis-loader --release --test close_memory -- --nocapture`.
 //!
-//! Thresholds: see `assert_baseline` and the constants above it. They come
-//! from measurements on a 32-core Linux machine (2026-11-02) and, for the
-//! macOS bound, from the CI runner's numbers; the numbers of every run are
-//! printed. Waits are scaled by `RUTIS_TEST_TIME_SCALE`; the thresholds are
-//! allocation sizes and do not depend on machine speed.
+//! Thresholds: see `assert_close_peak`, `assert_baseline` and the constants
+//! above them. They come from measurements on a 32-core Linux machine
+//! (2026-11-02) and, for the macOS bounds, from the CI runner's numbers; the
+//! numbers of every run are printed. Waits are scaled by
+//! `RUTIS_TEST_TIME_SCALE`; the thresholds are allocation sizes and do not
+//! depend on machine speed.
 //!
 //! What one instance's footprint is made of, what was saved and what was
 //! left alone, and what this test does not cover (language runtime processes,
@@ -371,31 +372,39 @@ fn max_settled(n: usize) -> isize {
     (128 * 1024 + 128 * n) as isize
 }
 
-/// Closing adds little above what the running instances hold, and what it
-/// adds grows about ten times for ten times the instances. Before the fix
-/// of #977, with a listener per row: 819 MB at the peak against 82 MB for
-/// 1000 running instances, and 93 times as much added for 10 times the
-/// instances; after it, 87 MB and about 8 times (release build).
-fn assert_proportional(samples: &BTreeMap<usize, Sample>) {
-    let (small, large) = (&samples[&SIZES[0]], &samples[&SIZES[1]]);
-    assert!(
-        large.peak * 2 < large.created * 3,
-        "closing {} instances peaked at {} B, against {} B for them running",
-        SIZES[1],
-        large.peak,
-        large.created
-    );
-    let added = |s: &Sample| s.peak.saturating_sub(s.created).max(1) as f64;
-    let ratio = added(large) / added(small);
-    assert!(
-        ratio < 20.0,
-        "closing added {ratio:.1} times as much for 10 times the instances \
-         ({} B for {}, {} B for {})",
-        added(small),
-        SIZES[0],
-        added(large),
-        SIZES[1],
-    );
+/// The most closing N instances may add above what they hold while running:
+/// one shrink of a table allocates the smaller table before it frees the
+/// old one, and every close is in flight at once, so the added bytes are a
+/// per-instance part (about twice the `running` table's capacity per
+/// instance, 7.1 KiB at N=400, and one close future) plus a fixed part for
+/// the tables that do not grow with N.
+///
+/// Measured per instance: Linux debug 5.7-9.3 KiB (40 and 400, plain and
+/// watch), release 5.6-7.1 KiB (100 and 1000); macOS debug 1.6 KiB at 40
+/// and 9.2 KiB at 400 (network-macos, 2026-11-29, #1458). The bound is 1.7
+/// times the worst of them. A ratio of the two sizes is no bound: at 40 the
+/// tables are small and their shrinks barely overlap, so the same close
+/// path can add 56 times as much at 400 and still stay here. Before the fix
+/// of #977, with a listener per row, closing added 737 MB for 1000 (819 MB
+/// at the peak against 82 MB running), far over it.
+fn max_close_added(n: usize) -> usize {
+    256 * 1024 + 16 * 1024 * n
+}
+
+/// Closing the instances adds at most [`max_close_added`] bytes above what
+/// they hold while running, at every size measured. The running set and the
+/// residue have their own bounds in [`assert_baseline`].
+fn assert_close_peak(samples: &BTreeMap<usize, Sample>) {
+    for (n, sample) in samples {
+        let added = sample.peak.saturating_sub(sample.created);
+        let allowed = max_close_added(*n);
+        assert!(
+            added <= allowed,
+            "closing {n} instances added {added} B above the {} B they hold while running, \
+             over the {allowed} B baseline",
+            sample.created
+        );
+    }
 }
 
 /// One instance holds what the baseline allows, and closing them leaves
@@ -425,10 +434,10 @@ fn assert_baseline(samples: &BTreeMap<usize, Sample>) {
 }
 
 /// One instance of eight rows stays within the per-instance baseline of
-/// live bytes; closing N at once peaks in proportion to N, also with a
-/// `FiberStatusChanged` listener per row (8N listeners, as Dim's sessions on
-/// rutis 0.17.1); and closing leaves no fiber, service binding, listener,
-/// task or live bytes behind (#979).
+/// live bytes; closing N at once adds at most a fixed part plus 16 KiB per
+/// instance, also with a `FiberStatusChanged` listener per row (8N
+/// listeners, as Dim's sessions on rutis 0.17.1); and closing leaves no
+/// fiber, service binding, listener, task or live bytes behind (#979).
 ///
 /// guarantee: loader/instance-close-leaves-nothing
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -442,7 +451,7 @@ async fn instances_fit_the_resource_baseline() {
             samples.insert(n, measure(n, last).await);
         }
         report(title, &samples);
-        assert_proportional(&samples);
+        assert_close_peak(&samples);
         assert_baseline(&samples);
     }
 }

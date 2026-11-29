@@ -148,6 +148,7 @@ pub fn check(trace: &Trace) -> Result<Vec<String>, Box<Violation>> {
                 .map_err(broken)?,
             Event::Marked { session, id } => table.marked(session, id).map_err(broken)?,
             Event::Answered { session, id } => table.answered(session, id).map_err(broken)?,
+            Event::Dropped { session, id } => table.dropped(session, id),
             Event::Returned { session, id } => table.returned(session, id),
             Event::Ended { session } => table.ended(session).map_err(broken)?,
             Event::Forward(forward) => table.forward(forward, &mut notes).map_err(broken)?,
@@ -290,6 +291,15 @@ impl Table {
         }
         self.marked.remove(&(session.to_owned(), id.to_owned()));
         Ok(())
+    }
+
+    /// The call `id` ended without an answer: the far end waits for it no
+    /// more, so its mark goes. The model ends a cancelled call the same way
+    /// (`RustCancel` without `KeepMark`, #561) and an answered call that ends
+    /// after it (`HostNodeReturn`); a session that already ended has cleared
+    /// its marks, so a drop that arrives after it changes nothing.
+    fn dropped(&mut self, session: &str, id: &str) {
+        self.marked.remove(&(session.to_owned(), id.to_owned()));
     }
 
     fn returned(&mut self, session: &str, id: &str) {

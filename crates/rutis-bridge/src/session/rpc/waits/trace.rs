@@ -2,7 +2,7 @@
 //! (`specs/cross-runtime-sync/CrossRuntimeSync.tla`: `RustForward`,
 //! `RustAnswered`, `RustReturn`, `End`; feature `testing`).
 //!
-//! Each of `waits.rs`'s six operations records one [`Event`], and `forward`
+//! Each of `waits.rs`'s operations records one [`Event`], and `forward`
 //! records the decision it made: a hop, a call back on its own chain, a call
 //! nobody waits for, or a refusal naming the cycle. Recording is off until a
 //! test [`capture`]s it, so a run that captures nothing pays an atomic read
@@ -44,6 +44,12 @@ pub enum Event {
     Marked { session: String, id: String },
     /// `answered`: this side answered the far end's call `id`.
     Answered { session: String, id: String },
+    /// `dropped`: the call `id` this side received ended without an answer (a
+    /// `cancel` reached it while it ran, or the session ended as it finished).
+    /// The far end waits for it no more, so its mark goes; the model has the
+    /// same end for a cancelled call (`RustCancel` without `KeepMark`, #561)
+    /// and for one that ends after it (`HostNodeReturn`).
+    Dropped { session: String, id: String },
     /// `returned`: the reply to this side's call `id` was read, or the call
     /// was cancelled.
     Returned { session: String, id: String },
@@ -201,6 +207,16 @@ pub(super) fn answered(session: &str, id: &str) {
         return;
     }
     record(Event::Answered {
+        session: session.to_owned(),
+        id: id.to_owned(),
+    });
+}
+
+pub(super) fn dropped(session: &str, id: &str) {
+    if !recording() {
+        return;
+    }
+    record(Event::Dropped {
         session: session.to_owned(),
         id: id.to_owned(),
     });

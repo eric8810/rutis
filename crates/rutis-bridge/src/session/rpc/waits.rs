@@ -52,6 +52,7 @@ mod trace {
     pub(super) fn profile(_: &str, _: bool, _: bool) {}
     pub(super) fn marked(_: &str, _: &str) {}
     pub(super) fn answered(_: &str, _: &str) {}
+    pub(super) fn dropped(_: &str, _: &str) {}
     pub(super) fn returned(_: &str, _: &str) {}
     pub(super) fn ended(_: &str) {}
     pub(super) fn forward_hop(
@@ -245,7 +246,10 @@ pub(super) fn hops_of(session: &str) -> usize {
     waits.hops.keys().filter(|(tag, _)| tag == session).count()
 }
 
-/// Call `id` received on `session` was answered.
+/// Call `id` received on `session` was answered, and the answer is on its
+/// way to the far end. Recorded under the same lock as the send: a session
+/// that ends after this answer is recorded as ending after it, not before
+/// (#1460).
 pub(super) fn answered(session: &str, id: &str) {
     if marks().load(Ordering::SeqCst) == 0 {
         return;
@@ -254,6 +258,22 @@ pub(super) fn answered(session: &str, id: &str) {
     waits.marked.remove(&(session.to_owned(), id.to_owned()));
     waits.counted();
     trace::answered(session, id);
+}
+
+/// Call `id` received on `session` will not be answered: its caller
+/// cancelled it while it ran, or the session ended before the answer was
+/// encoded. The mark goes, as an answer's would, and what was sent for it is
+/// recorded as that and not as an answer: the far end waits for nothing any
+/// more, and the model does not allow an answer for a call whose session
+/// ended (#1460).
+pub(super) fn dropped(session: &str, id: &str) {
+    if marks().load(Ordering::SeqCst) == 0 {
+        return;
+    }
+    let mut waits = table().lock().unwrap();
+    waits.marked.remove(&(session.to_owned(), id.to_owned()));
+    waits.counted();
+    trace::dropped(session, id);
 }
 
 /// The reply to call `id` that this side sent on `session` was read (or the

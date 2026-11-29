@@ -211,13 +211,22 @@ pub struct RuntimeHandle {
 }
 
 impl RuntimeHandle {
-    /// The process id of the runtime's process, while it runs.
+    /// The process id of the runtime's process, while it runs. A process
+    /// whose end is already known (#937) has none, whether or not the
+    /// watcher has moved the runtime to `Down` yet: a runtime that is down
+    /// in [`RuntimeHandle::state`] never reports a process id here (#1459).
     pub fn pid(&self) -> Option<u32> {
-        match self.state() {
-            RuntimeState::Ready(_) | RuntimeState::Starting => self
-                .processes
+        let id = || {
+            self.processes
                 .as_ref()
-                .and_then(|processes| processes.pid()),
+                .and_then(|processes| processes.pid())
+        };
+        match self.state() {
+            // The id outlives the exit until the process is reaped, so a
+            // `Ready` whose process has ended must give none: the same
+            // predicate the loader's `Down` uses (#937).
+            RuntimeState::Ready(process) if !process.ended() => id(),
+            RuntimeState::Starting => id(),
             _ => None,
         }
     }
@@ -312,6 +321,76 @@ impl RuntimeHandle {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    /// A far end that only mounts, as a runtime does: what a session needs
+    /// to bring a process up over a memory channel.
+    struct MountOnly;
+
+    impl crate::session::Dispatch for MountOnly {
+        fn invoke(
+            &self,
+            _: &crate::session::Connection,
+            target: &str,
+            method: &str,
+            _: crate::session::Value,
+        ) -> crate::session::Reply {
+            match (target, method) {
+                ("", "mount") => Ok(crate::session::Value::Data(serde_json::json!(
+                    { "services": {}, "features": ["rows.v2", "hosts"] }
+                ))),
+                _ => Err(crate::session::Error::value(format!("no method {method}"))),
+            }
+        }
+    }
+
+    /// The window a status read sees for a runtime that ended: its session's
+    /// end is known at once (`Process::ended`, the loader's `Down`, #937),
+    /// while its process is reaped later, so the process set still names its
+    /// id until then. That runtime must not report a pid (#1459).
+    #[tokio::test]
+    async fn a_ready_runtime_whose_process_ended_has_no_pid() {
+        const PID: u32 = 4242;
+        use crate::channel::PeerId;
+        use crate::session::{Connection, Endpoint, Error};
+        use crate::{LocalId, Session};
+        use rutis::host::CtxHost;
+        use rutis::Ctx;
+
+        let root = Ctx::root().unwrap();
+        root.provide(LocalId(PeerId::new("main").unwrap())).unwrap();
+        let (ours, theirs) = crate::memory::pair();
+        let mut endpoint = Endpoint::rust(PeerId::new("rt").unwrap());
+        // A language runtime, which the session mounts a process on.
+        endpoint.capabilities.push("runtime".into());
+        let far = Connection::open(theirs, Arc::new(MountOnly), endpoint).unwrap();
+        let greeted = Session::handshake(&root, ours).await.unwrap();
+        let session = greeted.handle();
+        root.plugin(greeted).await.unwrap();
+        let process =
+            rutis_test_support::eventually(|| session.process(), "the runtime's process").await;
+
+        // The runtime's process, with an id: the set keeps it until the
+        // process is reaped, which this one never is.
+        let (processes, _held) = crate::pipe::Processes::held_at(PID);
+        let states = RuntimeStates::new("py", ".").processes(processes.clone());
+        states.ready(process.clone());
+        let handle = states.handle();
+        assert_eq!(handle.pid(), Some(PID));
+        assert!(!process.ended());
+
+        // Its session ends: a status read says `down` now (the state below
+        // is still what the watcher has not changed yet).
+        far.close(Error::Transport("the runtime ended".into()));
+        process.closed().await;
+        assert!(process.ended());
+        assert!(matches!(handle.state(), RuntimeState::Ready(_)));
+        assert_eq!(
+            processes.pid(),
+            Some(PID),
+            "the window: its id outlives its end until it is reaped"
+        );
+        assert_eq!(handle.pid(), None);
+    }
 
     /// A state reached after a look at the state but before the wait is the
     /// one the wait gives. Missed, a loop waiting for its runtime to start

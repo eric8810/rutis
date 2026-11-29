@@ -3281,13 +3281,30 @@ impl Connection {
                     let answered = incoming.is_some() || awaiting.is_some();
                     (awaiting, incoming, known, answered)
                 };
-                // The caller no longer waits for it.
-                if answered {
-                    waits::answered(&self.0.tag, &id);
-                }
                 drop((awaiting, incoming));
-                if known {
-                    let _ = self.write(Frame::Ack { id });
+                // The caller no longer waits for it. The `ack` (when one is
+                // owed) and the record of the answer are made under the
+                // queue's lock, which `close` takes before it records the
+                // session's end: the model sees this answer before the end,
+                // and never an answer whose `ack` did not go out (#1460).
+                if answered && !known {
+                    // Nothing is sent for a call no `ack` resolves: its mark
+                    // goes without an answer being recorded.
+                    waits::dropped(&self.0.tag, &id);
+                } else if known {
+                    let mut queued = self.0.outbound.queued.lock().unwrap();
+                    if let Err(error) =
+                        self.write_locked(&mut queued, Frame::Ack { id: id.clone() })
+                    {
+                        // No `ack` went out, so nothing is answered here; the
+                        // session ends, and its end takes the mark with it.
+                        drop(queued);
+                        self.close(error);
+                        return Ok(());
+                    }
+                    if answered {
+                        waits::answered(&self.0.tag, &id);
+                    }
                 }
                 return Ok(());
             }
@@ -3445,18 +3462,20 @@ impl Connection {
             &incoming.call,
             Accepted::Invoke(target, method, args) if target.is_empty() && inline_event_op(method, args)
         );
-        // Its caller waits for it synchronously: what it forwards to another
-        // session is checked for wait cycles. Marked before anything can run
-        // or answer it, and outside this session's locks (the table is the
-        // whole process's); a call refused below closes the session, which
-        // drops its marks.
-        if sync {
-            waits::marked(&self.0.tag, &incoming.id);
-        }
         let delivery = {
             let mut calls = self.0.calls.lock().unwrap();
             if let Some(error) = &calls.closed {
                 return Err(error.clone());
+            }
+            // Its caller waits for it synchronously: what it forwards to
+            // another session is checked for wait cycles. Marked before
+            // anything can run or answer it, and under this session's lock:
+            // a session that ends records `ended` under the same lock (and
+            // drops its marks there), so the model never has a mark of a
+            // session that already ended (#1460). A call refused below closes
+            // the session, which drops the mark.
+            if sync {
+                waits::marked(&self.0.tag, &incoming.id);
             }
             calls.admit(incoming.id.strip_prefix(self.remote_prefix()))?;
             let waiter = incoming
@@ -3708,15 +3727,17 @@ impl Connection {
     /// does not take, a message over the channel's limit) is answered with
     /// an error saying why instead (#675).
     fn respond_to(&self, id: String, result: Reply, call: Option<&str>) {
-        waits::answered(&self.0.tag, &id);
         // A call a cancel resolved while it ran is answered by the `ack`
         // already written: its result is dropped here, which releases what
-        // the result held, and no reply follows (#1099).
+        // the result held, and no reply follows (#1099). The wait table's
+        // mark goes with it, but an answer nobody receives is not recorded
+        // as one (#1460).
         {
             let mut calls = self.0.calls.lock().unwrap();
             let suppressed = calls.suppressed.remove(&id);
             calls.running.remove(&id);
             if suppressed {
+                waits::dropped(&self.0.tag, &id);
                 return;
             }
         }
@@ -3728,6 +3749,9 @@ impl Connection {
             // answer's future holds the connection that made it, so that
             // entry would keep the session alive for good (#1216).
             if self.0.calls.lock().unwrap().closed.is_some() {
+                // No answer is sent, so none is recorded; the session's end
+                // cleared its marks (#1460).
+                waits::dropped(&self.0.tag, &id);
                 return;
             }
             let (frame, mut grants) = match &result {
@@ -3769,7 +3793,7 @@ impl Connection {
                 Err(error) => {
                     self.ungrant(std::mem::take(&mut grants));
                     serde_json::to_vec(&Frame::Throw {
-                        id,
+                        id: id.clone(),
                         error: error.into(),
                     })
                     .map_err(transport)
@@ -3777,7 +3801,15 @@ impl Connection {
             };
             match bytes {
                 Ok(bytes) => match self.write_bytes_locked(&mut queued, bytes) {
-                    Ok(()) => Ok(()),
+                    Ok(()) => {
+                        // Recorded now, under the queue's lock: a session
+                        // that ends next (which records `ended` under the
+                        // same lock) ends after this answer in the model
+                        // too, and an answer dropped above was not recorded
+                        // (#1460).
+                        waits::answered(&self.0.tag, &id);
+                        Ok(())
+                    }
                     Err(error) => {
                         // Nothing went out, and the session may have ended
                         // while the answer was encoded: give back what it
