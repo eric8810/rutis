@@ -115,6 +115,7 @@ nonisolated(unsafe) private let everywhere: [(String, () async throws -> Void)] 
     ("CustomLinkTests.aCustomLinkConnectsAndStops", { try await CustomLinkTests().aCustomLinkConnectsAndStops() }),
     ("CustomLinkTests.aRefusedLinkStopsWithItsReason", { try await CustomLinkTests().aRefusedLinkStopsWithItsReason() }),
     ("CustomLinkTests.stoppingCancelsAConnectInProgress", { try await CustomLinkTests().stoppingCancelsAConnectInProgress() }),
+    ("CustomLinkInteropTests.aNodeHostCarries16And17MiBBothWays", { try await CustomLinkInteropTests().aNodeHostCarries16And17MiBBothWays() }),
     ("WeatherConformanceTests.rutisTestMeetsTheRuntimeExpectations", { try await WeatherConformanceTests().rutisTestMeetsTheRuntimeExpectations() }),
     ("ServiceMacroTests.aMethodTableFromTheTypesMethods", { ServiceMacroTests().aMethodTableFromTheTypesMethods() }),
     ("ServiceMacroTests.anActorsMethodsAreAwaited", { ServiceMacroTests().anActorsMethodsAreAwaited() }),
