@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { Session } from '../../../../../../node/rutis-runtime/src/session.mjs'
 
 const path = process.argv[2]
+const largeThenSmall = process.argv[3] === 'large-then-small'
 const socket = createConnection(path)
 let buffered = ''
 let session
@@ -44,13 +45,20 @@ session = new Session({
                 }
                 if (service && typeof service.echo === 'function' && !echoTested) {
                     echoTested = true
-                    for (const [label, size] of [['16', 16 * 1024 * 1024], ['17', 17 * 1024 * 1024]]) {
+                    for (const label of largeThenSmall ? [17] : [16, 17]) {
+                        const size = label * 1024 * 1024
                         const value = nonuniform(size)
                         const got = await session.callFunctionAsync(service.echo, [value])
-                        if (got.length !== size || digest(got) !== digest(value)) {
+                        const expected = digest(value)
+                        if (got.length !== size || digest(got) !== expected) {
                             throw new Error(`echo ${label} MiB came back wrong`)
                         }
-                        process.stdout.write(`echo${label}:${digest(got)}\n`)
+                        process.stdout.write(`echo${label}:${expected}\n`)
+                    }
+                    if (largeThenSmall) {
+                        const small = 'after the chunked transfer'
+                        if (await session.callFunctionAsync(service.echo, [small]) !== small) throw new Error('small echo came back wrong')
+                        process.stdout.write('small:ok\n')
                     }
                     const calls = await session.callFunctionAsync(service.count, [])
                     process.stdout.write(`count:${calls}\n`)

@@ -39,6 +39,9 @@ use serde_json::json;
 use crate::session::rpc::{settle, Connection, Dispatch, Reference, Reply, Value};
 use crate::session::Error;
 
+/// Run with a known call chain when testing the origin attached to a reference.
+pub use crate::session::rpc::with_path as with_call_path;
+
 const TARGET: &str = "conformance";
 /// How long a wait lasts before the check fails as hung: only a hang
 /// guard (#231).

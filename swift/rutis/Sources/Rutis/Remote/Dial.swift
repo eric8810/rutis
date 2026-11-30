@@ -122,92 +122,66 @@ func caCertificates(_ path: String) throws -> [SecCertificate] {
 /// `closeCode` are fixed at init; `lock` guards `pending` and `untrusted`,
 /// which the task's delegate callbacks (on URLSession's queue) and the
 /// reading thread both touch. The heartbeat is a `Sendable` timer, and the
-/// counters are one `Locked` state.
+/// optional socket observer keeps its state under one lock.
 final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unchecked Sendable {
     /// What dialed sockets hold that their `close()` lets go: URLSessions
     /// not yet invalidated (each holds its socket as its delegate) and
     /// heartbeat timers running. A stopped app leaves none (#542).
     final class Live: Sendable {
-        private struct Waiter {
-            let id: UUID
-            let sessions: Int
-            let heartbeats: Int
-            let continuation: CheckedContinuation<Void, Error>
+        private struct State {
+            var sessions: Set<UUID> = []
+            var heartbeats: Set<UUID> = []
+            var waiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+            var quiet: Bool { sessions.isEmpty && heartbeats.isEmpty }
         }
+        private let state = Locked(State())
 
-        private struct Counts {
-            var sessions = 0
-            var heartbeats = 0
-            var waiters: [Waiter] = []
-        }
+        var remaining: String { state.read { "URLSessions \($0.sessions), heartbeats \($0.heartbeats)" } }
 
-        private let counts = Locked(Counts())
-
-        var sessions: Int { counts.read { $0.sessions } }
-        var heartbeats: Int { counts.read { $0.heartbeats } }
-
-        /// Returns once the counters are exactly these values: the test's
-        /// event for "the stopped app left nothing behind" (#542). A real
-        /// leak never reaches them, so the caller still needs a deadline.
-        func waitUntilQuiet(sessions expectedSessions: Int, heartbeats expectedHeartbeats: Int) async throws {
+        /// Reserve the session before scheduling the dial. Even a dial that
+        /// loses the race with stop before it starts belongs to this app.
+        func dialing() -> Activity {
             let id = UUID()
-            try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    let now: Bool = counts.withLock { counts in
-                        if counts.sessions == expectedSessions && counts.heartbeats == expectedHeartbeats {
-                            return true
-                        }
-                        counts.waiters.append(Waiter(id: id, sessions: expectedSessions,
-                                                     heartbeats: expectedHeartbeats, continuation: continuation))
+            state.withLock { _ = $0.sessions.insert(id) }
+            return Activity(id: id, live: self)
+        }
+
+        func waitUntilQuiet() async {
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    let now = state.withLock { state in
+                        if state.quiet || Task.isCancelled { return true }
+                        state.waiters[id] = continuation
                         return false
                     }
                     if now { continuation.resume() }
                 }
             } onCancel: {
-                let waiter: Waiter? = counts.withLock { counts in
-                    guard let index = counts.waiters.firstIndex(where: { $0.id == id }) else { return nil }
-                    return counts.waiters.remove(at: index)
-                }
-                waiter?.continuation.resume(throwing: CancellationError())
+                state.withLock { $0.waiters.removeValue(forKey: id) }?.resume()
             }
         }
 
-        /// The waiters the current counts satisfy; resumed after the lock is
-        /// released.
-        private func quiet(_ counts: inout Counts) -> [CheckedContinuation<Void, Error>] {
-            var resumed: [CheckedContinuation<Void, Error>] = []
-            var waiting: [Waiter] = []
-            for waiter in counts.waiters {
-                if waiter.sessions == counts.sessions && waiter.heartbeats == counts.heartbeats {
-                    resumed.append(waiter.continuation)
-                } else {
-                    waiting.append(waiter)
-                }
+        private func stopped(_ id: UUID, in field: WritableKeyPath<State, Set<UUID>>) {
+            let waiters = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+                state[keyPath: field].remove(id)
+                guard state.quiet else { return [] }
+                defer { state.waiters.removeAll() }
+                return Array(state.waiters.values)
             }
-            counts.waiters = waiting
-            return resumed
+            for waiter in waiters { waiter.resume() }
         }
 
-        fileprivate func sessionCreated() { counts.withLock { $0.sessions += 1 } }
-        fileprivate func sessionInvalidated() {
-            let resumed = counts.withLock { counts in
-                counts.sessions -= 1
-                return quiet(&counts)
-            }
-            for continuation in resumed { continuation.resume() }
-        }
-        fileprivate func heartbeatStarted() { counts.withLock { $0.heartbeats += 1 } }
-        fileprivate func heartbeatStopped() {
-            let resumed = counts.withLock { counts in
-                counts.heartbeats -= 1
-                return quiet(&counts)
-            }
-            for continuation in resumed { continuation.resume() }
+        struct Activity: Sendable {
+            let id: UUID
+            let live: Live
+            func invalidated() { live.stopped(id, in: \.sessions) }
+            func heartbeatStarted() { live.state.withLock { _ = $0.heartbeats.insert(id) } }
+            func heartbeatStopped() { live.stopped(id, in: \.heartbeats) }
         }
     }
 
-    static let live = Live()
-
+    private let activity: Live.Activity?
     private let lock = Lock()
     private var session: URLSession!
     private var task: URLSessionWebSocketTask!
@@ -222,7 +196,8 @@ final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unche
     private var farCode: Int?
     private var farReason = ""
 
-    private init(host: String, anchors: [SecCertificate]) {
+    private init(host: String, anchors: [SecCertificate], activity: Live.Activity?) {
+        self.activity = activity
         self.host = host
         self.anchors = anchors
     }
@@ -231,19 +206,19 @@ final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unche
     /// `protocol`; a failure is a `DialError`, classified by its status or
     /// type, never its text.
     static func dial(_ spec: String, protocol protocolName: String, token: String, anchors: [SecCertificate],
-                     timeout: Double) async throws -> DialedSocket
+                     timeout: Double, activity: Live.Activity? = nil) async throws -> DialedSocket
     {
         let host: String
         do {
             host = try dialHost(spec)
         } catch {
+            activity?.invalidated()
             throw DialError(failure: .incompatible, reason: "\(error)")
         }
-        let socket = DialedSocket(host: host, anchors: anchors)
+        let socket = DialedSocket(host: host, anchors: anchors, activity: activity)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
         socket.session = URLSession(configuration: configuration, delegate: socket, delegateQueue: nil)
-        live.sessionCreated()
         var request = URLRequest(url: URL(string: spec)!, timeoutInterval: timeout)
         if !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         request.setValue(protocolName, forHTTPHeaderField: "Sec-WebSocket-Protocol")
@@ -286,7 +261,7 @@ final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unche
 
     /// The session let go of its delegate, this socket.
     func urlSession(_: URLSession, didBecomeInvalidWithError _: Error?) {
-        Self.live.sessionInvalidated()
+        activity?.invalidated()
     }
 
     func urlSession(_: URLSession, webSocketTask _: URLSessionWebSocketTask, didCloseWith code: URLSessionWebSocketTask.CloseCode, reason: Data?) {
@@ -366,7 +341,7 @@ final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unche
                 }
             }
             heart = timer
-            Self.live.heartbeatStarted()
+            activity?.heartbeatStarted()
             timer.resume()
         }
     }
@@ -433,7 +408,7 @@ final class DialedSocket: NSObject, Channel, URLSessionWebSocketDelegate, @unche
         guard first else { return }
         if let heart = lock.withLock({ heart }) {
             heart.cancel()
-            Self.live.heartbeatStopped()
+            activity?.heartbeatStopped()
         }
         task.cancel(with: code, reason: Data(reason.utf8.prefix(123)))
         session.finishTasksAndInvalidate()

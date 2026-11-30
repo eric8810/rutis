@@ -344,7 +344,7 @@ Failure lines are the same as Swift; in Kotlin a non-positive `maxTransfer` thro
 | --- | --- | --- |
 | #1415 Swift | `RutisChannel`, `RutisLink`, error types, `RutisApp` custom init, internal async→blocking adapter, `maxMessage`/`maxTransfer` wired into `Peer`, real chunk metadata sizing | Public API snapshot; R8/minify; fake-link unit tests; one service call over a real RCP link |
 | #1416 Kotlin | As above, plus Kotlin/Android API snapshots and R8 | As above |
-| #1417 interop | Swift/Kotlin custom link ↔ TS/Go services; 16/17 MiB `chunked` both ways; slow consumer, cancellation, disconnect, version mismatch, remote errors; the next call on the same connection | Interop matrix and error classification green |
+| #1417 interop | Swift/Kotlin custom link ↔ TS/Go services; Swift echoes 17 MiB then a small message, Kotlin echoes 16 and 17 MiB; slow consumer, cancellation, disconnect, version mismatch, remote errors; the next call on the same connection | Interop matrix and error classification green |
 | #1418 docs | App guide, RCP example, migration boundary, release checks | Bilingual docs and runnable examples |
 
 This issue (#1414) only freezes the API and lifecycle; Swift and Kotlin implementation starts in #1415 and #1416.

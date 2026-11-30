@@ -796,9 +796,11 @@ A host using `rutis-host` or `LoaderPlugin` provides a service `rutis/loader`: w
 | Method | Arguments | Returns |
 | --- | --- | --- |
 | `create(options, parent?, position?)` | `options`: `{id?, name, config?, disabled?, inject?}`, written as a row of `rutis.json` is | the row's id; without `id`, a generated one of 8 hex digits, such as `"3f2a91c0"` |
-| `reload(id)` | a row's id | nothing. Loads the row's code again |
-| `remove(id)` | a row's id | nothing. Unloads the row and removes it |
+| `reload(id, unloadWaitMs?)` | row id and optional unload wait in milliseconds | nothing. Loads the row's code again |
+| `remove(id, unloadWaitMs?)` | row id and optional unload wait in milliseconds | nothing. Unloads the row and removes it |
 | `status()` | none | the current state, the same that `rutis-host status` reads: `{"rows": [{"id": "weather", "state": "running"}, …], "services": [{"name": "weather", "provider": "weather"}, …], "calls": […]}` |
+
+A caller can pass a nonnegative integer for `unloadWaitMs`. Omitting it waits as long as the unload takes. Zero returns a timeout as soon as the caller observes either remote wait still pending. A local row uses neither stage and can complete normally with zero. The value bounds the combined wait for the target row’s remote unload reply and for earlier ordered events to finish. If the budget expires, the error data includes `row` and `stage` (`reply` or `events`). The original edit continues through resource release. Retrying the same operation while it is pending joins it.
 
 `create` is all or nothing: a new row that cannot start (its module not found, a syntax error, its config not matching the schema, `apply` throwing) is not left behind. On `reload`, when the new code cannot load (a syntax or import error), the previous version keeps running; when the new code fails in `apply`, the row runs the new code and fails with that error until it is fixed and reloaded again (as [`rutis-host dev`](rutis-host.en.md#developing-a-plugin-with-dev) reloads).
 

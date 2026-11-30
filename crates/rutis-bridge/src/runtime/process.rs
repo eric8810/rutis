@@ -1430,8 +1430,19 @@ impl Process {
     /// ones not yet dispatched with it, and this then reports its end rather
     /// than success (#1327).
     pub async fn unload_row(&self, key: &str) -> Result<(), Error> {
+        self.unload_row_observed(key, || {}).await
+    }
+
+    /// As [`Self::unload_row`], notifying the observer at the transition
+    /// from the unload RPC to the ordered-event drain.
+    pub async fn unload_row_observed(
+        &self,
+        key: &str,
+        answered: impl FnOnce(),
+    ) -> Result<(), Error> {
         self.row_unloading(key);
         let unloaded = self.call_async("", "rows.unload", json!([key])).await;
+        answered();
         // The answer comes after the row's unload stack ran, but the frames
         // that stack sent are event operations the session runs in their
         // turn: it waits for them here, so an emission of the stack is

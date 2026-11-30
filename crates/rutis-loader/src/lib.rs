@@ -25,7 +25,7 @@ pub mod runtime;
 mod volatile;
 
 pub use catalog::ServiceCatalog;
-pub use error::LoaderError;
+pub use error::{LoaderError, UnloadStage};
 pub use framework::RowEvent;
 #[doc(hidden)]
 pub use loader::followed_rows;

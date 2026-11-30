@@ -51,6 +51,16 @@ fn resolve_text(name: &str, message: &str) -> String {
     }
 }
 
+/// The remote work an explicitly bounded row operation is still waiting for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, thiserror::Error)]
+#[serde(rename_all = "kebab-case")]
+pub enum UnloadStage {
+    #[error("waiting for the rows.unload reply")]
+    Reply,
+    #[error("waiting for ordered events")]
+    Events,
+}
+
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
 pub enum LoaderError {
@@ -123,6 +133,10 @@ pub enum LoaderError {
     /// An expression read a service that is not registered as readable.
     #[error("service {0:?} is not readable from expressions")]
     NotReadable(String),
+    #[error("{id}: unload wait timed out while {stage}")]
+    UnloadTimedOut { id: String, stage: UnloadStage },
+    #[error("{id}: row operation panicked: {message}")]
+    RowOperationPanicked { id: String, message: String },
     #[error("loader is closed")]
     Closed,
 }

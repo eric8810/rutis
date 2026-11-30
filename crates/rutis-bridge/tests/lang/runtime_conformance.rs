@@ -415,6 +415,34 @@ async fn swift_meets_the_session_contract_on_a_unix_socket() {
     contract(swift(), Via::UnixSocket, "swift").await;
 }
 
+/// A Rust future captures a cross-session origin whose numeric tag starts
+/// with zero. Swift must decode it, await it over the wire, and return data.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn swift_settles_a_rust_future_with_a_padded_session_tag() {
+    use rutis_bridge::session::{testing::with_call_path, Value};
+    if !rutis_test_support::runtimes::enabled("swift") {
+        return;
+    }
+    let (channel, _child) = connect(swift(), Via::UnixSocket).await;
+    let far = Connection::open(channel, Arc::new(Nothing), main_endpoint("swift")).unwrap();
+    Guard(HANG_GUARD)
+        .within("Swift settling a Rust future", async {
+            far.ready().await.unwrap();
+            let value = serde_json::json!("settled on Swift");
+            let future = with_call_path(vec!["s0000000123456781/main:3".into()], async {
+                Value::future(std::future::ready(Ok(Value::Data(value.clone()))))
+            })
+            .await;
+            let reply = far
+                .invoke_async("conformance", "settle", Value::List(vec![future]))
+                .await
+                .unwrap();
+            assert_eq!(reply.json().unwrap(), value);
+        })
+        .await;
+}
+
 #[cfg(target_os = "macos")]
 #[tokio::test(flavor = "multi_thread")]
 async fn swift_meets_the_session_contract_on_loopback() {

@@ -55,13 +55,14 @@ private func chunk(_ transfer: String, seq: Int, last: Bool, _ data: [UInt8]) ->
 /// is `Peer`, the far end is the other half of a socket pair. `dispatch`
 /// serves the runtime's incoming calls; the far end's greeting declares
 /// `capabilities`.
-private func scriptedPeer(maxTransfer: Int? = nil, capabilities: [String] = ["chunked"],
+private func scriptedPeer(maxTransfer: Int? = nil, maxMessage: Int? = nil, capabilities: [String] = ["chunked"],
                           dispatch: @escaping (String, String, [Value]) async throws -> Value = { _, _, _ in .undefined })
     async throws -> (peer: Peer, far: Channel)
 {
     let (a, b) = try Channels.pair()
     var options = PeerOptions(endpoint: Endpoint(local: "swift", expected: "main"))
     options.maxTransfer = maxTransfer
+    options.maxMessage = maxMessage
     options.dispatch = dispatch
     let peer = try Peer(channel: a, options: options)
     try peer.start()
@@ -99,6 +100,38 @@ private func integer(_ value: Int64) -> JSON {
 }
 
 struct ChunkedTests {
+    /// The limit is measured on the encoded frame, including its envelope.
+    func chunkingStartsOneBytePastTheEncodedFrameLimit() async throws {
+        let limit = 1024
+        let (peer, far) = try await scriptedPeer(maxMessage: limit) { _, _, args in
+            let size = Int(args[0].plainJSON?.int64Value ?? 0)
+            return .data(.string(String(repeating: "x", count: size)))
+        }
+        defer { peer.close(); far.close() }
+
+        try send(far, invoke("main:1", "make", [integer(0)]))
+        let empty = try await next(far)
+        let payload = limit - JSONWriter.write(empty).count
+        try send(far, invoke("main:2", "make", [integer(Int64(payload))]))
+        let exact = try await next(far)
+        XCTAssertEqual(exact["op"]?.stringValue, "return")
+        XCTAssertEqual(JSONWriter.write(exact).count, limit)
+
+        try send(far, invoke("main:3", "make", [integer(Int64(payload + 1))]))
+        var bytes = Data()
+        while true {
+            let frame = try await next(far)
+            guard frame["op"]?.stringValue == "chunk", let data = frame["data"]?.stringValue,
+                  let slice = Data(base64Encoded: data) else { return XCTFail("expected a chunk") }
+            XCTAssertTrue(JSONWriter.write(frame).count <= limit)
+            bytes.append(slice)
+            if frame["last"] == .bool(true) { break }
+        }
+        XCTAssertEqual(bytes.count, limit + 1)
+        let reply = try JSONReader.parse(Array(bytes))
+        XCTAssertEqual(reply["value"]?["value"]?.stringValue, String(repeating: "x", count: payload + 1))
+    }
+
     /// A parameter and a result over the channel's limit cross whole, and
     /// each call runs once (#1363, as Rust and Node).
     func testValuesOverTheLimitCrossInChunks() async throws {

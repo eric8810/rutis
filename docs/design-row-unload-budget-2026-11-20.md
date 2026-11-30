@@ -152,6 +152,17 @@ Issue：[#1323](https://github.com/arcships/rutis/issues/1323)。相关：[设�
 
 ## 四、开发者看到什么
 
+### 宿主调用单行 reload 和 remove（#1463）
+
+`loader.reload("weather", 500)` 与 `loader.remove("weather", 500)` 让调用方最多花 500 毫秒等待该行的远端卸载应答和有序事件处理。到期返回下列对应消息，错误数据包含 `row: "weather"` 与 `stage: "reply"` 或 `"events"`。Rust 宿主通过 `Loader::reload_with_timeout` 或 `Loader::remove_with_timeout` 传入 `Duration`。默认仍不限时。
+
+```text
+weather: unload wait timed out while waiting for the rows.unload reply
+weather: unload wait timed out while waiting for ordered events
+```
+
+宿主保留旧一代的卸载任务和租约，直到清理完成或会话断开。重试进行中的操作可复用原结果，旧行收尾后才启动新一代。此预算独立于运行时清理预算和整机关闭上限。
+
 ### 4.1 插件作者
 
 #### 正常时

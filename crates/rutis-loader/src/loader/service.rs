@@ -35,6 +35,8 @@ pub struct RowOptions {
 #[derive(Debug, serde::Serialize)]
 pub struct Error {
     row: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stage: Option<crate::UnloadStage>,
     #[serde(skip)]
     message: String,
 }
@@ -48,9 +50,18 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl Error {
+    fn timeout(row: &str, stage: crate::UnloadStage, message: String) -> Self {
+        Self {
+            row: row.to_owned(),
+            stage: Some(stage),
+            message,
+        }
+    }
+
     fn new(row: &str, message: String) -> Self {
         Self {
             row: row.to_owned(),
+            stage: None,
             message,
         }
     }
@@ -89,10 +100,23 @@ impl LoaderService {
     /// Load the row's code again, as [`Loader::reload`]: when the new
     /// code cannot load, the previous version keeps running; when it fails
     /// in `apply`, the row fails with it.
-    pub async fn reload(&self, id: String) -> Result<(), Error> {
-        match self.0.reload(&id).await {
+    pub async fn reload(&self, id: String, unload_wait_ms: Option<u64>) -> Result<(), Error> {
+        let result = match unload_wait_ms {
+            Some(ms) => {
+                self.0
+                    .reload_with_timeout(&id, std::time::Duration::from_millis(ms))
+                    .await
+            }
+            None => self.0.reload(&id).await,
+        };
+        match result {
             Ok(_) => Ok(()),
-            Err(error @ LoaderError::UnknownEntry(_)) => Err(Error::new(&id, error.to_string())),
+            Err(ref error @ LoaderError::UnloadTimedOut { stage, .. }) => {
+                Err(Error::timeout(&id, stage, error.to_string()))
+            }
+            Err(
+                error @ (LoaderError::UnknownEntry(_) | LoaderError::RowOperationPanicked { .. }),
+            ) => Err(Error::new(&id, error.to_string())),
             Err(error) => {
                 // Whether it runs, once the rows are reconciled again.
                 self.0.settled().await;
@@ -103,11 +127,21 @@ impl LoaderService {
     }
 
     /// Unload the row and remove it.
-    pub async fn remove(&self, id: String) -> Result<(), Error> {
-        self.0
-            .remove(&id)
-            .await
-            .map_err(|error| Error::new(&id, edit_failed(&id, "removed", &error)))
+    pub async fn remove(&self, id: String, unload_wait_ms: Option<u64>) -> Result<(), Error> {
+        let result = match unload_wait_ms {
+            Some(ms) => {
+                self.0
+                    .remove_with_timeout(&id, std::time::Duration::from_millis(ms))
+                    .await
+            }
+            None => self.0.remove(&id).await,
+        };
+        result.map_err(|error| match error {
+            LoaderError::UnloadTimedOut { stage, .. } => {
+                Error::timeout(&id, stage, error.to_string())
+            }
+            error => Error::new(&id, edit_failed(&id, "removed", &error)),
+        })
     }
 
     /// The state now: rows, services, runtimes, calls in progress; what

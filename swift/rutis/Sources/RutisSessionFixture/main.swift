@@ -41,6 +41,8 @@ final class Conformance: @unchecked Sendable {
             return arg(0)
         case "apply":
             return try await function(0).call([arg(1)], sync: true)
+        case "settle":
+            return try await settle(arg(0))
         case "later":
             try await Task.sleep(nanoseconds: 5_000_000)
             return arg(0)

@@ -113,12 +113,13 @@ private func sequenceNumber(_ text: Substring) -> UInt64? {
 }
 
 /// Whether `text` is a call id another session may originate (`origin`).
-private func validOrigin(_ text: String) -> Bool {
+func validOrigin(_ text: String) -> Bool {
     guard let colon = text.lastIndex(of: ":"), sequenceNumber(text[text.index(after: colon)...]) != nil else { return false }
     var prefix = text[..<colon]
     if let slash = prefix.firstIndex(of: "/") {
         let session = prefix[..<slash]
-        guard session.first == "s", sequenceNumber(session.dropFirst()) != nil || session == "s0" else { return false }
+        let digits = session.utf8.dropFirst()
+        guard session.first == "s", !digits.isEmpty, digits.allSatisfy({ (48...57).contains($0) }) else { return false }
         prefix = prefix[prefix.index(after: slash)...]
         return valid(id: String(prefix))
     }

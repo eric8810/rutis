@@ -687,17 +687,9 @@ async fn a_go_tcp_relay_declares_its_channel_limit() {
     within("the office session unloading", at_office.dispose())
         .await
         .unwrap();
-    // Unload the Go rows before the host: on Windows the Go runtime can
-    // otherwise keep the host's shutdown waiting on the closed socket.
-    loader
-        .reconcile(vec![Layer::new("rows", Vec::<Patch>::new())], None)
-        .await
-        .unwrap();
-
-    // The release gate's shared runner can take tens of seconds to stop
-    // the Go runtime; leave room before the 300 s test watchdog.
-    Guard(HANG_GUARD * 6)
-        .within("the host shutdown", root.shutdown())
+    // Both rows are still active when shutdown races the relay's EOF.
+    // On timeout keep the kernel's snapshot of the blocked row.
+    root.shutdown_with_timeout(rutis_test_support::scaled(HANG_GUARD * 6))
         .await
         .unwrap();
     within("the office shutdown", office.shutdown())

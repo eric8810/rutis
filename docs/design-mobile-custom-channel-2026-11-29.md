@@ -335,7 +335,7 @@ rutis.stop()
 | --- | --- | --- |
 | #1415 Swift | `RutisChannel`、`RutisLink`、错误类型、`RutisApp` custom init、内部 async→阻塞适配、`maxMessage`/`maxTransfer` 接入 `Peer`、真实 `chunk` 元数据切片 | 公共 API 快照更新；R8/minify；假 link 的单测；RCP 真实链路一个服务调用 |
 | #1416 Kotlin | 同上，Kotlin/Android API 快照与 R8 | 同上 |
-| #1417 互操作 | Swift/Kotlin custom link ↔ TS/Go 服务；16/17 MiB `chunked` 双向；慢消费者、取消、断链、版本不匹配、远端错误；同一连接下一次调用 | 互操作矩阵与错误分类全绿 |
+| #1417 互操作 | Swift/Kotlin custom link ↔ TS/Go 服务；Swift 双向 17 MiB 后续发小消息，Kotlin 双向 16/17 MiB；慢消费者、取消、断链、版本不匹配、远端错误；同一连接下一次调用 | 互操作矩阵与错误分类全绿 |
 | #1418 文档 | 应用指南、RCP 示例、迁移边界、发布检查 | 中英文文档与示例可运行 |
 
 本 Issue（#1414）只冻结 API 与生命周期；Swift/Kotlin 实现从 #1415、#1416 开始。
