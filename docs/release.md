@@ -82,7 +82,15 @@ cargo run -p rutis-bridge --features websocket --example smoke -- \
 
 0.25 保持 0.23 的会话协议 5、插件 API 3 和 `rutis.json` 的 `format` 1。新增移动 SDK 的 custom-link 公开入口、`sessions.open` 的 `maxMessage`，以及可选的单行卸载预算、事件 mode 目录、托管 timer 和更完整的动态等待诊断；默认行为不变。所有包均为 0.25.0；见[发布说明](releases/0.25.0.md)与[迁移到 0.25](migration-0.25.md)。
 
-持久化样本从 0.23.0 复制到 `tests/fixtures/persisted/0.25.0/`，`rutis.json` 用上了 `events`；`rutis.expected.json` 由当前代码重新生成，dsh 的用户层没有变化。0.23.0 及更早的样本与期望不改；`rutis.json` 的 `format` 仍是 1。发布门与发布结果见 tag 上的运行记录。
+持久化样本从 0.23.0 复制到 `tests/fixtures/persisted/0.25.0/`，`rutis.json` 用上了 `events`；`rutis.expected.json` 由当前代码重新生成，dsh 的用户层没有变化。0.23.0 及更早的样本与期望不改；`rutis.json` 的 `format` 仍是 1。
+
+发布门与发布（2026-11-30，tag `v0.25.0` 指向 `be6dc10f`，运行 [46334355148](https://github.com/arcships/rutis/actions/runs/46334355148)）：
+
+- 发布门 72 个任务成功，3 个正常跳过（`install / package`、`installed / package`、`report`）。
+- `crates`（11 个）、`npm`（4 个）、PyPI 的 `rutis` 与 `rutis-host`、Go `go/rutis/v0.25.0`、GitHub Release 都成功；`maven` 任务成功但 Central 上传跳过：environment `maven` 的四个 secret 都没有，运行摘要里写明缺哪几个。
+- 发布后验证通过：注册表取包、Linux 安装矩阵、`cargo install`、Go 模块和指南示例。
+
+没跑：两台机器的网络冒烟、发布前的 agent 试用（[#663](https://github.com/arcships/rutis/issues/663)）。
 
 ## 0.23.0
 
