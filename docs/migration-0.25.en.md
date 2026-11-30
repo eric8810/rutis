@@ -2,7 +2,7 @@
 
 [中文](migration-0.25.md)
 
-0.25 is not released yet; this guide records only the differences from 0.23. 0.25 removes and renames no plugin-visible API; session protocol 5 and `rutis.json` `format` 1 are unchanged; no migration is required.
+0.25 was released on 2026-11-30; this guide records only the differences from 0.23. 0.25 removes and renames no plugin-visible API; session protocol 5 and `rutis.json` `format` 1 are unchanged; no migration is required.
 
 ## Added: custom links in the mobile SDKs (#1414–#1418)
 
