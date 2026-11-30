@@ -152,6 +152,17 @@ The three runtimes behave identically on timeout: stop waiting when the budget e
 
 ## 4. What developers see
 
+### Host callers of reload and remove (#1463)
+
+`loader.reload("weather", 500)` and `loader.remove("weather", 500)` give this caller 500 ms across the row’s remote unload reply and ordered-event drain. A timeout returns one of the following messages, with `row: "weather"` and `stage: "reply"` or `"events"` in the error data. Rust hosts use `Loader::reload_with_timeout` or `Loader::remove_with_timeout` with a `Duration`. The default remains unlimited.
+
+```text
+weather: unload wait timed out while waiting for the rows.unload reply
+weather: unload wait timed out while waiting for ordered events
+```
+
+The host keeps the old generation’s unload and leases until the unload finishes or the session disconnects. Retrying the pending operation shares its result. Replacement starts after the old cleanup. This caller budget is independent of both runtime cleanup and whole-host shutdown limits.
+
 ### 4.1 Plugin authors
 
 #### When it works

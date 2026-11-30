@@ -120,7 +120,7 @@ The defaults are `maxMessage` 16 MiB and `maxTransfer` 256 MiB:
 - The call runs once; the next call on the same connection still works.
 - A call over `maxTransfer` fails only that call with `bad-value`; the session goes on.
 
-The repository's interop tests (`CustomLinkInteropTest`, `CustomLinkInteropTests`) use a real Node peer to check non-uniform 16 MiB and 17 MiB values byte for byte, then call `count` after both and see 2.
+The repository's interop tests (`CustomLinkInteropTest`, `CustomLinkInteropTests`) use a real Node peer. Swift checks a non-uniform 17 MiB echo followed by a small message on the same connection. Kotlin checks 16 MiB and 17 MiB echoes. Both require `count` to return 2.
 
 ## 6. Security boundary
 

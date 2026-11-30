@@ -565,3 +565,155 @@ async fn a_late_notice_of_an_old_key_reaches_no_row() {
     .await;
     main.root.shutdown().await.unwrap();
 }
+
+/// Hold the first generation's cleanup on the live peer. The ordered
+/// rows.ended callback on the host gives the two unload stages separate gates.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn bounded_row_operations_join_the_old_unload_through_both_stages() {
+    use rutis_loader::UnloadStage;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    use tokio::sync::oneshot;
+
+    #[derive(Clone)]
+    struct Gated {
+        starts: Arc<AtomicUsize>,
+        stops: Arc<AtomicUsize>,
+        hold: Arc<Mutex<Option<oneshot::Receiver<()>>>>,
+    }
+    impl PluginFactory<Value> for Gated {
+        fn name(&self) -> &str {
+            "gated"
+        }
+        fn build(&self, _: &Value) -> Result<Box<dyn DynPlugin>, rutis::Error> {
+            Ok(Box::new(self.clone()))
+        }
+    }
+    impl DynPlugin for Gated {
+        fn name(&self) -> &str {
+            "gated"
+        }
+        fn apply<'a>(&'a self, _: &'a Ctx) -> BoxFuture<'a, Result<Effect, rutis::Error>> {
+            self.starts.fetch_add(1, Ordering::SeqCst);
+            let hold = self.hold.clone();
+            let stops = self.stops.clone();
+            Box::pin(async move {
+                Ok(Effect::AsyncDisposer(Box::new(move || {
+                    Box::pin(async move {
+                        stops.fetch_add(1, Ordering::SeqCst);
+                        let held = hold.lock().unwrap().take();
+                        if let Some(hold) = held {
+                            let _ = hold.await;
+                        }
+                        Ok(())
+                    })
+                })))
+            })
+        }
+    }
+
+    let main = main(json!([{ "id": "slow", "name": "gpu:gated" }])).await;
+    let office = kernel("office");
+    let (release_unload, held) = oneshot::channel();
+    let gated = Gated {
+        starts: Arc::default(),
+        stops: Arc::default(),
+        hold: Arc::new(Mutex::new(Some(held))),
+    };
+    let catalog: Arc<dyn PluginCatalog> =
+        Arc::new(StaticCatalog::new().with("gated", Installed::new(gated.clone())));
+    office.provide_at(catalog_key(), catalog).unwrap();
+    let (_far, handle) = main.connect_as_far(&office).await;
+    main.running("slow").await;
+
+    let limit = Duration::from_millis(30);
+    let error = within(
+        "the rows.unload timeout",
+        main.loader.reload_with_timeout("slow", limit),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(error, LoaderError::UnloadTimedOut { ref id, stage: UnloadStage::Reply } if id == "slow"),
+        "{error}"
+    );
+    eventually(
+        || (gated.stops.load(Ordering::SeqCst) == 1).then_some(()),
+        "the old cleanup",
+    )
+    .await;
+
+    let (entered, busy) = oneshot::channel();
+    let (release_events, wait) = std::sync::mpsc::channel();
+    main.process().await.on_row_ended("ordered-gate", move || {
+        let _ = entered.send(());
+        let _ = wait.recv_timeout(rutis_test_support::scaled(rutis_test_support::HANG_GUARD));
+    });
+    let far = eventually(|| handle.process(), "the far process").await;
+    let event = tokio::spawn(async move {
+        far.invoke_async("", "rows.ended", vec![json!("ordered-gate").into()])
+            .await
+    });
+    within("the ordered handler", busy).await.unwrap();
+    release_unload.send(()).unwrap();
+    // A slower runner can still be delivering the reply on the first retry.
+    within("the ordered-events timeout", async {
+        loop {
+            match main.loader.reload_with_timeout("slow", limit).await {
+                Err(LoaderError::UnloadTimedOut {
+                    id,
+                    stage: UnloadStage::Events,
+                }) => {
+                    assert_eq!(id, "slow");
+                    break;
+                }
+                Err(LoaderError::UnloadTimedOut {
+                    stage: UnloadStage::Reply,
+                    ..
+                }) => {}
+                other => panic!("old unload did not stay pending: {other:?}"),
+            }
+        }
+    })
+    .await;
+    assert_eq!(gated.starts.load(Ordering::SeqCst), 1);
+    let mut retry = Box::pin(main.loader.reload("slow"));
+    // Poll the unlimited retry into the existing wait before opening the gate.
+    tokio::select! { biased;
+        result = &mut retry => panic!("the old generation is still draining: {result:?}"),
+        () = std::future::ready(()) => {}
+    }
+    release_events.send(()).unwrap();
+    within("the event callback", event).await.unwrap().unwrap();
+    within("the original reload and retry", retry)
+        .await
+        .unwrap();
+    main.running("slow").await;
+    assert_eq!(gated.starts.load(Ordering::SeqCst), 2);
+    assert_eq!(gated.stops.load(Ordering::SeqCst), 1);
+
+    let (finish, held) = oneshot::channel();
+    *gated.hold.lock().unwrap() = Some(held);
+    let error = within(
+        "the removal timeout",
+        main.loader.remove_with_timeout("slow", limit),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(error, LoaderError::UnloadTimedOut { ref id, stage: UnloadStage::Reply } if id == "slow"),
+        "{error}"
+    );
+    let mut removal = Box::pin(main.loader.remove("slow"));
+    tokio::select! { biased;
+        result = &mut removal => panic!("removal is still cleaning up: {result:?}"),
+        () = std::future::ready(()) => {}
+    }
+    finish.send(()).unwrap();
+    within("the original removal and retry", removal)
+        .await
+        .unwrap();
+    assert!(main.loader.get("slow").is_none());
+    assert_eq!(gated.stops.load(Ordering::SeqCst), 2);
+    main.root.shutdown().await.unwrap();
+}

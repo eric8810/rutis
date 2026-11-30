@@ -10,6 +10,9 @@ use crate::edit::Edit;
 use crate::patch::Layer;
 use crate::LoaderError;
 
+use super::row_operation::Action;
+use std::time::Duration;
+
 use super::{
     Editable, EntryInfo, Failing, Inner, Isolate, Loader, LoaderChanged, NewEntry,
     PendingEditDropped, ReconcileReport, Restore, RowInfo, Slot,
@@ -389,7 +392,17 @@ impl Loader {
     }
 
     pub async fn remove(&self, id: &str) -> Result<(), LoaderError> {
-        self.inner.edit(Edit::Remove { id: id.to_owned() }).await
+        self.row_operation(id, Action::Remove, None)
+            .await
+            .map(|_| ())
+    }
+
+    /// Remove the row, bounding this caller's wait for remote unload replies
+    /// and ordered events. The edit continues after a timeout.
+    pub async fn remove_with_timeout(&self, id: &str, wait: Duration) -> Result<(), LoaderError> {
+        self.row_operation(id, Action::Remove, Some(wait))
+            .await
+            .map(|_| ())
     }
 
     /// Resolve a row's module again (a dylib upgrade, say) and apply it.
@@ -403,7 +416,17 @@ impl Loader {
     /// the row starts (Python, Node) is the new code then, so the row
     /// fails with it until the code is fixed and reloaded.
     pub async fn reload(&self, id: &str) -> Result<ReconcileReport, LoaderError> {
-        self.resolve_again(id, false).await
+        self.row_operation(id, Action::Reload, None).await
+    }
+
+    /// Reload as usual, with one caller budget across both remote unload
+    /// stages. A retry joins the same operation while it is in progress.
+    pub async fn reload_with_timeout(
+        &self,
+        id: &str,
+        wait: Duration,
+    ) -> Result<ReconcileReport, LoaderError> {
+        self.row_operation(id, Action::Reload, Some(wait)).await
     }
 
     /// Resolve a row whose resolution was provisional (made while what can
@@ -451,7 +474,7 @@ impl Loader {
         })
     }
 
-    async fn resolve_again(
+    pub(super) async fn resolve_again(
         &self,
         id: &str,
         provisional: bool,

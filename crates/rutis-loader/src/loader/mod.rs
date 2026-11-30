@@ -15,6 +15,7 @@ mod desired;
 mod instances;
 mod plugins;
 mod reconcile;
+mod row_operation;
 mod service;
 pub mod status;
 mod waits;
@@ -376,6 +377,7 @@ struct Inner {
     expressions: Option<Arc<dyn Expressions>>,
     /// Serializes reconcile and edits.
     op: tokio::sync::Mutex<()>,
+    operations: row_operation::Operations,
     /// The transitions (fiber, state sequence) an operation was waiting
     /// for when its caller gave up on it (dropped its future): later
     /// operations do not wait for them ([`Inner::settle`], #934).

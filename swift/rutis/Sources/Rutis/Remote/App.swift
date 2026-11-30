@@ -101,6 +101,7 @@ public final class RutisApp: Observable, @unchecked Sendable {
     /// rutis's rows run.
     let configs: [String: any Encodable]?
     var installs: Bool { configs != nil }
+    private let dialedSockets: DialedSocket.Live?
     let mode: Mode
     let id: String
     let peer: String?
@@ -198,10 +199,12 @@ public final class RutisApp: Observable, @unchecked Sendable {
     }
 
     init(plugins: [Rutis.Definition], configs: [String: any Encodable]?, mode: Mode, id: String, peer: String?, token: String,
-         project: String, settings: Events.Settings, heartbeat: (ping: Double, timeout: Double)? = nil)
+         project: String, settings: Events.Settings, heartbeat: (ping: Double, timeout: Double)? = nil,
+         dialedSockets: DialedSocket.Live? = nil)
     {
         self.plugins = plugins
         self.configs = configs
+        self.dialedSockets = dialedSockets
         self.mode = mode
         self.id = id
         self.peer = peer
@@ -409,9 +412,10 @@ public final class RutisApp: Observable, @unchecked Sendable {
             var lost = "cannot connect"
             publish(.connecting)
             do {
+                let activity = dialedSockets?.dialing()
                 guard let socket = try await stop.race({ [token] in
                     try await DialedSocket.dial(spec, protocol: protocolName, token: token, anchors: anchors.value,
-                                                timeout: retry.handshake)
+                                                timeout: retry.handshake, activity: activity)
                 }, discard: { $0.close("stopped") }) else { return .stopped }
                 let started: (Peer, Runtime)
                 do {

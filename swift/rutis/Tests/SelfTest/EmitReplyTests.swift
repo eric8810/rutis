@@ -79,7 +79,7 @@ struct EmitReplyTests {
             answered.fire()
         }
         let sent = try await next(far)
-        try send(far, #"{"op":"return","id":"# + id(sent) + #","value":{"type":"reference","value":{"id":1,"kind":"future","home":false,"origin":[]}}}"#)
+        try send(far, #"{"op":"return","id":"# + id(sent) + #","value":{"type":"reference","value":{"id":1,"kind":"future","home":false,"origin":["s0000000123456781/main:3"]}}}"#)
         let wasAnswered = await answered.wait(seconds: 5)
         XCTAssertTrue(wasAnswered)
         guard case let .success(value) = told.get(), case .remoteFuture = value else {

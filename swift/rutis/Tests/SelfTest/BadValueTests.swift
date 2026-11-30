@@ -28,6 +28,15 @@ private func send(_ channel: Channel, _ text: String) throws {
 /// relayed thrown value that is not an error crosses whole. The session
 /// goes on.
 struct BadValueTests {
+    func referenceOriginsAcceptPaddedSessionTags() {
+        for origin in ["s00123/host:1", "s0/host:1", "s123/host:1", "s123456789012345678901234/host:1", "host:1"] {
+            XCTAssertTrue(validOrigin(origin), origin)
+        }
+        for origin in ["s/host:1", "s１/host:1", "sx/host:1", "s01/host:01", "s01/host:0", "s01/:1"] {
+            XCTAssertFalse(validOrigin(origin), origin)
+        }
+    }
+
     func testAMessageOverTheLimitFailsOnlyItsCall() async throws {
         let over = maxMessage + 10
         let limit = "over the limit of 16777216 bytes (16 MiB)"

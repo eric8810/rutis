@@ -257,12 +257,18 @@ pub(super) fn far_channel(
     // One message at a time, in order.
     let draining = tokio.clone();
     let sending = far.clone();
+    let receiving = queue.clone();
     let _ = std::thread::Builder::new()
         .name("rutis-sessions-open".into())
         .spawn(move || {
             for message in outgoing {
                 let sent = draining.block_on(sending.call("send", Value::Bytes(message)));
-                if sent.is_err() {
+                if let Err(error) = sent {
+                    // Enqueuing already succeeded. Wake the reader so in-flight
+                    // calls also see the disconnect when near.end never comes.
+                    receiving.finish(Err(ChannelError::Closed {
+                        reason: error.to_string(),
+                    }));
                     return;
                 }
             }
@@ -384,7 +390,7 @@ pub(super) struct Queue {
 struct QueueState {
     messages: VecDeque<Vec<u8>>,
     /// How the far end ended (`near.end`).
-    end: Option<Close>,
+    end: Option<Result<(), ChannelError>>,
     /// Closed here.
     closed: bool,
 }
@@ -414,6 +420,16 @@ impl Queue {
     }
 
     fn end(&self, why: Close) {
+        self.finish(match why {
+            Close::Done => Ok(()),
+            Close::Replaced => Err(ChannelError::Closed {
+                reason: "replaced by a new connection".into(),
+            }),
+            Close::Rejected(reason) => Err(ChannelError::Rejected { reason }),
+        });
+    }
+
+    fn finish(&self, why: Result<(), ChannelError>) {
         let mut state = self.state.lock().unwrap();
         state.end.get_or_insert(why);
         self.readable.notify_all();
@@ -438,20 +454,10 @@ impl Queue {
                 self.writable.notify_waiters();
                 return Ok(Some(message));
             }
-            match &state.end {
-                Some(Close::Done) => return Ok(None),
-                Some(Close::Replaced) => {
-                    return Err(ChannelError::Closed {
-                        reason: "replaced by a new connection".into(),
-                    })
-                }
-                Some(Close::Rejected(reason)) => {
-                    return Err(ChannelError::Rejected {
-                        reason: reason.clone(),
-                    })
-                }
-                None => state = self.readable.wait(state).unwrap(),
+            if let Some(end) = &state.end {
+                return end.clone().map(|()| None);
             }
+            state = self.readable.wait(state).unwrap();
         }
     }
 }
@@ -478,6 +484,33 @@ mod tests {
         Value::callback(|_| Ok(Value::Undefined))
             .reference()
             .unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_far_send_wakes_the_reader_without_near_end() {
+        let send = Value::callback(|_| Err(bad("relay disconnected".into())))
+            .reference()
+            .unwrap();
+        let (mut channel, _near) = far_channel(
+            Far::Functions {
+                send,
+                close: callback(),
+            },
+            tokio::runtime::Handle::current(),
+            None,
+        );
+        channel.sender.send(b"unload").unwrap();
+        let (result, received) = tokio::sync::oneshot::channel();
+        let reader = std::thread::spawn(move || {
+            let _ = result.send(channel.receiver.recv());
+        });
+        let received = tokio::time::timeout(Duration::from_secs(5), received).await;
+        channel.closer.close(Close::Done);
+        reader.join().unwrap();
+        assert!(
+            matches!(received.unwrap().unwrap(), Err(ChannelError::Closed { reason })
+            if reason.contains("relay disconnected"))
+        );
     }
 
     #[test]

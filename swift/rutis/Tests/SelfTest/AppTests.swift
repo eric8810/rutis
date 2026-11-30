@@ -334,9 +334,11 @@ struct AppTests {
                                              identity: { throw ChannelError("no TLS") })
         let address = try listener.start { accepted.add($0) }
         defer { listener.stop() }
-        let sessions = DialedSocket.live.sessions, heartbeats = DialedSocket.live.heartbeats
         let plugin = Rutis.define(Plugin(name: "late") { ctx in ctx.provide("late", LateService()) })
-        let app = RutisApp(plugins: [plugin], connect: address, id: "pad", token: "secret", log: { _ in })
+        let sockets = DialedSocket.Live()
+        let app = RutisApp(plugins: [plugin], configs: [:], mode: .dial(address, trust: []),
+                           id: "pad", peer: nil, token: "secret", project: Bundle.main.bundlePath,
+                           settings: Events.Settings(log: { _ in }), dialedSockets: sockets)
         for round in 0..<60 {
             let before = accepted.count
             try await app.start()
@@ -356,17 +358,8 @@ struct AppTests {
         }
         XCTAssertTrue(accepted.count > 0, "the app dialed")
         accepted.closeAll()
-        // At most the baseline: a test before this one may have a socket
-        // close while this one runs, lowering the global count below the
-        // baseline. Any increase is this app's leak.
-        let quiet = await completed(within: 60) {
-            while DialedSocket.live.sessions > sessions || DialedSocket.live.heartbeats > heartbeats {
-                try? await Task.sleep(nanoseconds: 10_000_000)
-            }
-        }
-        XCTAssertTrue(quiet, "the stopped app left \(DialedSocket.live.sessions - sessions) URLSessions and \(DialedSocket.live.heartbeats - heartbeats) heartbeats")
-        XCTAssertTrue(DialedSocket.live.sessions <= sessions, "URLSessions left")
-        XCTAssertTrue(DialedSocket.live.heartbeats <= heartbeats, "heartbeats left")
+        let quiet = await completed(within: 60) { await sockets.waitUntilQuiet() }
+        XCTAssertTrue(quiet, "the stopped app left \(sockets.remaining)")
     }
 
     /// A connected app offers `services` and installs its plugins in

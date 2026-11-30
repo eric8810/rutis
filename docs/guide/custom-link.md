@@ -120,7 +120,7 @@ SDK 内部的接收队列有界（64 条）；`send` 的适配器同一时刻只
 - 只执行一次；同一连接上的下一次调用继续可用。
 - 超过 `maxTransfer` 的调用只失败这一次，错误码 `bad-value`，会话继续。
 
-仓库的互操作测试（`CustomLinkInteropTest`、`CustomLinkInteropTests`）用真实 Node 对端验证 16 MiB 和 17 MiB 的非均匀值去回一致，并在两次调用后确认 `count` 仍为 2。
+仓库的互操作测试（`CustomLinkInteropTest`、`CustomLinkInteropTests`）使用真实 Node 对端。Swift 在同一连接上往返 17 MiB 非均匀数据后再校验一条小消息，Kotlin 校验 16 MiB 和 17 MiB 两轮往返。两者都要求 `count` 等于 2。
 
 ## 6. 安全边界
 

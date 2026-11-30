@@ -1,5 +1,5 @@
 // A real Node host on the far end of the Swift app's custom link (#1417):
-// the host calls the app's echo service with 16 and 17 MiB and checks both
+// the host calls the app's echo service with 17 MiB then a small message and checks both
 // values byte for byte, then asks how many calls ran.
 import Foundation
 #if canImport(Darwin)
@@ -85,22 +85,30 @@ private func acceptUnix(_ fd: Int32, seconds: Int32 = 20) throws -> Int32 {
 private final class Output: @unchecked Sendable {
     private let lock = NSLock()
     private var data = Data()
+    private let finished = Event()
 
-    func add(_ chunk: Data) { lock.withLock { data.append(chunk) } }
-    var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
-}
-
-private func waitForText(_ output: Output, _ needle: String, seconds: Double = 120) async throws {
-    let deadline = Date().addingTimeInterval(seconds)
-    while Date() < deadline {
-        if output.text.contains(needle) { return }
-        try await Task.sleep(nanoseconds: 20_000_000)
+    private func hasDone(_ text: String) -> Bool {
+        text.components(separatedBy: "\n").dropLast().contains("done")
     }
-    throw Required(description: "the Node host did not say \(needle): \(output.text)")
+
+    func add(_ chunk: Data) {
+        let ended = lock.withLock {
+            data.append(chunk)
+            return chunk.isEmpty || hasDone(String(decoding: data, as: UTF8.self))
+        }
+        if ended { finished.fire() }
+    }
+
+    func waitForDone(seconds: Double = 120) async throws -> String {
+        _ = await finished.wait(seconds: seconds)
+        let text = lock.withLock { String(decoding: data, as: UTF8.self) }
+        guard hasDone(text) else { throw Required(description: "the Node host did not say done: \(text)") }
+        return text
+    }
 }
 
 struct CustomLinkInteropTests {
-    func aNodeHostCarries16And17MiBBothWays() async throws {
+    func aNodeHostEchoes17MiBThenASmallMessage() async throws {
         guard let node = nodePath() else { return }
         let repo = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // SelfTest
@@ -109,7 +117,7 @@ struct CustomLinkInteropTests {
             .deletingLastPathComponent() // swift
             .deletingLastPathComponent() // the repository
         let fixture = repo.appendingPathComponent("kotlin/rutis/rutis/src/jvmTest/fixtures/custom-link-host.mjs")
-        guard FileManager.default.fileExists(atPath: fixture.path) else { return }
+        guard FileManager.default.fileExists(atPath: fixture.path) else { throw Required(description: "missing Node fixture: \(fixture.path)") }
         let socket = "/tmp/rutis-custom-\(getpid())-\(UUID().uuidString.prefix(8)).sock"
         let listener = try listenUnix(socket)
         defer {
@@ -120,7 +128,7 @@ struct CustomLinkInteropTests {
         let output = Output()
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: node)
-        process.arguments = [fixture.path, socket]
+        process.arguments = [fixture.path, socket, "large-then-small"]
         process.standardOutput = pipe
         process.standardError = pipe
         try process.run()
@@ -132,8 +140,8 @@ struct CustomLinkInteropTests {
         let reader = Thread {
             while true {
                 let chunk = reading.availableData
-                if chunk.isEmpty { break }
                 output.add(chunk)
+                if chunk.isEmpty { break }
             }
         }
         reader.start()
@@ -150,10 +158,10 @@ struct CustomLinkInteropTests {
             log: { _ in })
         try await app.start()
         defer { Task { await app.stop() } }
-        try await waitForText(output, "done")
-        expect(output.text.contains("echo16:"), "the 16 MiB echo: \(output.text)")
-        expect(output.text.contains("echo17:"), "the 17 MiB echo: \(output.text)")
-        expect(output.text.contains("count:2"), "one call each: \(output.text)")
+        let text = try await output.waitForDone()
+        expect(text.components(separatedBy: "\n").contains("small:ok"), "the small echo: \(text)")
+        expect(text.contains("echo17:"), "the 17 MiB echo: \(text)")
+        expect(text.components(separatedBy: "\n").contains("count:2"), "one call each: \(text)")
     }
 }
 

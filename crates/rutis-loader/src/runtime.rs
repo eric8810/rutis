@@ -648,12 +648,23 @@ impl DynPlugin for JsRow {
                 }
             };
             let row = self.row_name(ctx);
+            let loader = ctx.get::<Loader>().map(|loader| loader.downgrade());
             Ok(Effect::AsyncDisposer(Box::new(move || {
                 Box::pin(async move {
                     // The row's services go first, and their users stop,
                     // before the plugin that provides them is unloaded.
                     projection.withdraw().await;
-                    let unloaded = process.unload_row(&key).await;
+                    let wait = loader
+                        .and_then(|l| l.upgrade())
+                        .and_then(|l| l.unloading(&row, &key));
+                    let unloaded = process
+                        .unload_row_observed(&key, || {
+                            if let Some(wait) = &wait {
+                                wait.answered();
+                            }
+                        })
+                        .await;
+                    drop(wait);
                     // After the unload: the plugin never sees a service it
                     // injects go away before it does.
                     release(leases).await;
