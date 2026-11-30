@@ -882,6 +882,8 @@ impl FiberInner {
             self.publish_live(tr);
             return;
         }
+        #[cfg(test)]
+        test_hooks::before_snapshot_send(self.id);
         tr.state = new;
         self.publish_live(tr);
         tr.seq += 1;
@@ -1975,7 +1977,15 @@ impl FiberView {
         let mut states = self.watch();
         let deadline = tokio::time::Instant::now() + limit;
         loop {
-            match states.borrow_and_update().state {
+            // Copy the state out before the match: `diagnostics()` and
+            // `line()` below take the fiber's transition lock, while the
+            // driver holds that lock across `snapshot_tx.send()`. Keeping
+            // the watch borrow alive in the match would make the reader
+            // hold the watch value lock while waiting for the transition,
+            // and the driver wait for the watch value lock while holding
+            // the transition (#1469).
+            let state = states.borrow_and_update().state;
+            match state {
                 FiberState::Active => return Ok(()),
                 // A plugin that failed says so now: waiting longer cannot help.
                 FiberState::Failed => return Err(Error::msg(self.line())),
@@ -2512,7 +2522,30 @@ impl std::future::IntoFuture for &FiberView {
 
 #[cfg(test)]
 pub(crate) mod test_hooks {
+    use super::PluginId;
     use std::cell::RefCell;
+    use std::sync::Mutex;
+
+    static BEFORE_SNAPSHOT: Mutex<Option<(PluginId, Box<dyn FnOnce() + Send>)>> = Mutex::new(None);
+
+    /// Run `f` once, on the fiber's driver, while `set_state` holds the
+    /// transition lock and before it publishes the new snapshot.
+    pub(crate) fn before_snapshot_for(id: PluginId, f: impl FnOnce() + Send + 'static) {
+        *BEFORE_SNAPSHOT.lock().unwrap() = Some((id, Box::new(f)));
+    }
+
+    pub(super) fn before_snapshot_send(id: PluginId) {
+        let hook = {
+            let mut slot = BEFORE_SNAPSHOT.lock().unwrap();
+            match slot.as_ref() {
+                Some((target, _)) if *target == id => slot.take().map(|(_, f)| f),
+                _ => None,
+            }
+        };
+        if let Some(f) = hook {
+            f();
+        }
+    }
 
     thread_local! {
         static ROOT_DISPOSE: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
@@ -2610,6 +2643,17 @@ mod running_tests {
         }
     }
 
+    /// A plugin that waits for one service.
+    struct Waiter;
+
+    impl crate::Plugin for Waiter {
+        type Deps = Arc<u64>;
+
+        async fn apply(&self, _: &Ctx, _: Arc<u64>) -> crate::Result {
+            Ok(())
+        }
+    }
+
     /// A plugin that fails in `apply`.
     struct Broken;
 
@@ -2696,6 +2740,48 @@ mod running_tests {
             .running(Duration::from_secs(30))
             .await
             .expect("running");
+        root.shutdown().await.unwrap();
+    }
+
+    /// A waiter holds the watch value lock while it enters the Pending arm.
+    /// That arm calls diagnostics, which takes the fiber's transition lock;
+    /// the driver holds that lock while it publishes the next snapshot. The
+    /// watch borrow must be dropped before the arm, or the two wait forever
+    /// (#1469).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn running_drops_the_watch_borrow_before_diagnostics() {
+        let root = Ctx::root().unwrap();
+        let view = root.plugin(Waiter);
+
+        let (reached_tx, reached_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        test_hooks::before_snapshot_for(view.id, move || {
+            reached_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        });
+
+        root.provide(1u64).unwrap();
+        tokio::task::spawn_blocking(move || reached_rx.recv_timeout(Duration::from_secs(2)))
+            .await
+            .unwrap()
+            .expect("the driver did not reach set_state");
+
+        let waiter = view.clone();
+        let waiting = tokio::spawn(async move { waiter.running(Duration::from_secs(2)).await });
+
+        // Release the driver from an OS thread: the runtime workers are both
+        // blocked on the transition/watch locks while the bug is present.
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            release_tx.send(()).unwrap();
+        });
+
+        let done = tokio::time::timeout(Duration::from_secs(3), waiting)
+            .await
+            .expect("running() deadlocked against the publisher")
+            .expect("the running task panicked");
+        release.join().unwrap();
+        assert!(done.is_ok(), "running() failed: {done:?}");
         root.shutdown().await.unwrap();
     }
 }
