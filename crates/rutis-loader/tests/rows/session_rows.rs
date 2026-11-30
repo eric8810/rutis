@@ -637,6 +637,18 @@ async fn bounded_row_operations_join_the_old_unload_through_both_stages() {
         matches!(error, LoaderError::UnloadTimedOut { ref id, stage: UnloadStage::Reply } if id == "slow"),
         "{error}"
     );
+    let service_timeout =
+        |method: &'static str| call_service::<()>(&main.root, "rutis/loader", method, ("slow", 0));
+    let error = within(
+        "the service unload reply timeout",
+        service_timeout("reload"),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        error.data(),
+        Some(json!({ "row": "slow", "stage": "reply" }))
+    );
     eventually(
         || (gated.stops.load(Ordering::SeqCst) == 1).then_some(()),
         "the old cleanup",
@@ -676,6 +688,13 @@ async fn bounded_row_operations_join_the_old_unload_through_both_stages() {
         }
     })
     .await;
+    let error = within("the service event drain timeout", service_timeout("reload"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.data(),
+        Some(json!({ "row": "slow", "stage": "events" }))
+    );
     assert_eq!(gated.starts.load(Ordering::SeqCst), 1);
     let mut retry = Box::pin(main.loader.reload("slow"));
     // Poll the unlimited retry into the existing wait before opening the gate.
@@ -703,6 +722,13 @@ async fn bounded_row_operations_join_the_old_unload_through_both_stages() {
     assert!(
         matches!(error, LoaderError::UnloadTimedOut { ref id, stage: UnloadStage::Reply } if id == "slow"),
         "{error}"
+    );
+    let error = within("the service removal timeout", service_timeout("remove"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.data(),
+        Some(json!({ "row": "slow", "stage": "reply" }))
     );
     let mut removal = Box::pin(main.loader.remove("slow"));
     tokio::select! { biased;

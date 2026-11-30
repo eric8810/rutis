@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::common::*;
 use rutis::host::{BoxFuture, CtxHost, FiberState};
@@ -84,14 +85,93 @@ async fn reload_is_all_or_nothing() {
     assert_eq!(state(&loader, "m"), Some(FiberState::Active));
     h.broken.store(false, Ordering::SeqCst);
 
-    // A good one swaps in.
-    let report = loader.reload("m").await.unwrap();
+    // A good local version swaps in even with no time for remote unload.
+    let report = loader
+        .reload_with_timeout("m", Duration::ZERO)
+        .await
+        .unwrap();
     assert!(report.failures.is_empty(), "{report:?}");
     assert_eq!(state(&loader, "m"), Some(FiberState::Active));
     assert!(matches!(
         loader.get("m").unwrap().status,
         EntryStatus::Running(_)
     ));
+}
+
+/// A plugin resolver panicking in a detached reload gives every caller a
+/// terminal result. The next explicit reload can still take the row.
+#[tokio::test]
+async fn a_panicking_reload_is_reported_once_to_all_its_callers() {
+    use tokio::sync::Notify;
+
+    struct Panics {
+        module: Arc<Resolved>,
+        calls: Arc<AtomicUsize>,
+        entered: Arc<Notify>,
+        release: Arc<Notify>,
+    }
+    impl Resolver for Panics {
+        fn resolve<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<Arc<Resolved>, LoaderError>> {
+            Box::pin(async move {
+                let call = self.calls.fetch_add(1, Ordering::SeqCst);
+                if call == 1 || call == 2 {
+                    self.entered.notify_one();
+                    self.release.notified().await;
+                    panic!("resolver failure");
+                }
+                Ok(self.module.clone())
+            })
+        }
+    }
+    let calls = Arc::new(AtomicUsize::new(0));
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let (_root, loader) = mount_with_resolver(Panics {
+        module: module(&Harness::new(), "echo").await,
+        calls: calls.clone(),
+        entered: entered.clone(),
+        release: release.clone(),
+    })
+    .await;
+    let rows =
+        patches(json!([{ "insert": [{ "id": "m", "name": "mod", "config": { "label": "m" } }] }]));
+    loader
+        .reconcile(vec![Layer::new("rows", rows)], None)
+        .await
+        .unwrap();
+    for bounded in [true, false] {
+        let owner = tokio::spawn({
+            let loader = loader.clone();
+            async move {
+                if bounded {
+                    loader.reload_with_timeout("m", Duration::ZERO).await
+                } else {
+                    loader.reload("m").await
+                }
+            }
+        });
+        rutis_test_support::within("the resolver", entered.notified()).await;
+        let mut waiter = Box::pin(loader.reload("m"));
+        tokio::select! { biased;
+            result = &mut waiter => panic!("the resolver is still waiting: {result:?}"),
+            () = std::future::ready(()) => {},
+        }
+        release.notify_one();
+        let (owner, waiter) =
+            rutis_test_support::within("the panic reaching both callers", async {
+                tokio::join!(owner, waiter)
+            })
+            .await;
+        for result in [owner.unwrap(), waiter] {
+            let error = result.unwrap_err();
+            assert!(
+                matches!(&error, LoaderError::RowOperationPanicked { id, message } if id == "m" && message.contains("resolver failure")),
+                "{error}"
+            );
+        }
+    }
+    loader.reload("m").await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
 }
 
 struct PlainEcho;

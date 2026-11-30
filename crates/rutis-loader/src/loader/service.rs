@@ -114,7 +114,9 @@ impl LoaderService {
             Err(ref error @ LoaderError::UnloadTimedOut { stage, .. }) => {
                 Err(Error::timeout(&id, stage, error.to_string()))
             }
-            Err(error @ LoaderError::UnknownEntry(_)) => Err(Error::new(&id, error.to_string())),
+            Err(
+                error @ (LoaderError::UnknownEntry(_) | LoaderError::RowOperationPanicked { .. }),
+            ) => Err(Error::new(&id, error.to_string())),
             Err(error) => {
                 // Whether it runs, once the rows are reconciled again.
                 self.0.settled().await;

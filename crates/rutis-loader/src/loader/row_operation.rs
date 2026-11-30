@@ -46,35 +46,46 @@ pub(super) struct Operations(Mutex<HashMap<String, Arc<Operation>>>);
 struct Owner {
     loader: Loader,
     row: String,
+    result: Option<Outcome>,
 }
 
 impl Drop for Owner {
     fn drop(&mut self) {
-        self.loader
-            .inner
-            .operations
-            .0
-            .lock()
-            .unwrap()
-            .remove(&self.row);
+        // Registering a retry and publishing completion are serialized. A
+        // cancelled foreground owner has no result and its waiters may retry.
+        let mut active = self.loader.inner.operations.0.lock().unwrap();
+        if let Some(op) = active.get(&self.row) {
+            if let Some(result) = self.result.take() {
+                op.progress.send_modify(|p| p.result = Some(result));
+            }
+        }
+        active.remove(&self.row);
     }
 }
 
 impl Owner {
-    async fn run(self, op: Arc<Operation>) -> Outcome {
-        let result = match op.action {
-            Action::Reload => self.loader.resolve_again(&self.row, false).await,
-            Action::Remove => self
-                .loader
-                .inner
-                .edit(Edit::Remove {
-                    id: self.row.clone(),
-                })
-                .await
-                .map(|()| ReconcileReport::default()),
-        };
-        drop(self);
-        op.progress.send_modify(|p| p.result = Some(result.clone()));
+    async fn run(mut self, action: Action) -> Outcome {
+        let result = rutis::internal::catch_panic(async {
+            match action {
+                Action::Reload => self.loader.resolve_again(&self.row, false).await,
+                Action::Remove => self
+                    .loader
+                    .inner
+                    .edit(Edit::Remove {
+                        id: self.row.clone(),
+                    })
+                    .await
+                    .map(|()| ReconcileReport::default()),
+            }
+        })
+        .await
+        .unwrap_or_else(|error| {
+            Err(LoaderError::RowOperationPanicked {
+                id: self.row.clone(),
+                message: error.to_string(),
+            })
+        });
+        self.result = Some(result.clone());
         result
     }
 }
@@ -102,6 +113,7 @@ impl Loader {
                             Some(Owner {
                                 loader: self.clone(),
                                 row: id.to_owned(),
+                                result: None,
                             }),
                         )
                     }
@@ -110,15 +122,13 @@ impl Loader {
             let same_action = operation.action == action;
             let progress = operation.progress.subscribe();
             let before = progress.borrow().elapsed();
+            drop(operation);
             if let Some(owner) = owner {
                 if budget.is_none() {
                     drop(progress);
-                    return owner.run(operation).await;
+                    return owner.run(action).await;
                 }
-                tokio::spawn(owner.run(operation));
-            } else {
-                // A dropped owner closes the watch and lets a waiter retry.
-                drop(operation);
+                tokio::spawn(owner.run(action));
             }
             if let Some(result) = wait_for_operation(progress, before, id, &mut budget).await? {
                 if same_action {
@@ -130,13 +140,16 @@ impl Loader {
 
     #[cfg(feature = "runtimes")]
     pub(crate) fn unloading(&self, row: &str, key: &str) -> Option<RemoteUnload> {
-        let active = self.inner.operations.0.lock().unwrap();
-        let op = active.get(row)?.clone();
-        op.progress.send_modify(|p| {
-            p.since.get_or_insert_with(Instant::now);
+        let op = self.inner.operations.0.lock().unwrap().get(row)?.clone();
+        let registered = op.progress.send_if_modified(|p| {
+            if p.copies.contains_key(key) {
+                return false;
+            }
             p.copies.insert(key.to_owned(), UnloadStage::Reply);
+            p.since.get_or_insert_with(Instant::now);
+            true
         });
-        Some(RemoteUnload {
+        registered.then(|| RemoteUnload {
             op: Arc::downgrade(&op),
             key: key.to_owned(),
         })
@@ -196,7 +209,9 @@ impl RemoteUnload {
     pub(crate) fn answered(&self) {
         let Some(op) = self.op.upgrade() else { return };
         op.progress.send_modify(|p| {
-            *p.copies.get_mut(&self.key).expect("the unload is active") = UnloadStage::Events;
+            if let Some(stage) = p.copies.get_mut(&self.key) {
+                *stage = UnloadStage::Events;
+            }
         });
     }
 }
@@ -206,9 +221,10 @@ impl Drop for RemoteUnload {
     fn drop(&mut self) {
         let Some(op) = self.op.upgrade() else { return };
         op.progress.send_modify(|p| {
-            p.copies.remove(&self.key);
-            if p.copies.is_empty() {
-                p.elapsed += p.since.take().expect("the unload is active").elapsed();
+            if p.copies.remove(&self.key).is_some() && p.copies.is_empty() {
+                if let Some(since) = p.since.take() {
+                    p.elapsed += since.elapsed();
+                }
             }
         });
     }

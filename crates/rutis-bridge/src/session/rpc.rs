@@ -917,7 +917,7 @@ impl Drop for PathGuard {
 /// Poll `future` with `path` as the current invocation chain. The path is
 /// entered on every poll, so it wins over whatever chain the polling thread
 /// or task carries.
-async fn with_path<F: Future>(path: Vec<String>, future: F) -> F::Output {
+pub async fn with_path<F: Future>(path: Vec<String>, future: F) -> F::Output {
     let mut future = std::pin::pin!(future);
     std::future::poll_fn(|cx| {
         let _path = PathGuard::enter(path.clone());

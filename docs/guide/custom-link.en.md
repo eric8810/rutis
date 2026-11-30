@@ -115,8 +115,8 @@ The SDK's receive queue is bounded (64 messages); the send adapter has at most o
 
 The defaults are `maxMessage` 16 MiB and `maxTransfer` 256 MiB:
 
-- 16 MiB fits one frame and is sent directly.
-- 17 MiB is over the per-message limit; when both sides declare `chunked`, the session slices it into `chunk` frames and reassembles the whole value.
+- An encoded frame of at most `maxMessage` bytes is sent directly, including a frame exactly at the limit.
+- A 16 MiB string plus its protocol envelope already exceeds a 16 MiB frame limit. When both peers declare `chunked`, they split oversized frames into chunks and reassemble the original frame before dispatch.
 - The call runs once; the next call on the same connection still works.
 - A call over `maxTransfer` fails only that call with `bad-value`; the session goes on.
 

@@ -7,6 +7,14 @@
 
 use std::sync::Arc;
 
+/// Poll an operation inline, reporting a panic in plugin or resolver code
+/// with the same diagnostic as a kernel task.
+pub async fn catch_panic<F: std::future::Future>(operation: F) -> Result<F::Output, crate::Error> {
+    crate::events::CatchUnwind::new(operation)
+        .await
+        .map_err(crate::error::panic_error)
+}
+
 pub use crate::bus::EventBus;
 pub use crate::error::{ServiceWriteError, ServiceWriteFailure};
 pub use crate::events::kinds::{EventOptions, RESERVED_PREFIX};

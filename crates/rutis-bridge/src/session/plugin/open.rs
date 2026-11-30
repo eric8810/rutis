@@ -266,9 +266,7 @@ pub(super) fn far_channel(
                 if let Err(error) = sent {
                     // Enqueuing already succeeded. Wake the reader so in-flight
                     // calls also see the disconnect when near.end never comes.
-                    receiving.finish(Err(ChannelError::Closed {
-                        reason: error.to_string(),
-                    }));
+                    receiving.send_failed(error.to_string());
                     return;
                 }
             }
@@ -391,6 +389,9 @@ struct QueueState {
     messages: VecDeque<Vec<u8>>,
     /// How the far end ended (`near.end`).
     end: Option<Result<(), ChannelError>>,
+    /// A failed send wakes the reader immediately. Until it reads the error,
+    /// a rejection from the peer can still give the session its precise cause.
+    send_failure: Option<String>,
     /// Closed here.
     closed: bool,
 }
@@ -406,7 +407,7 @@ impl Queue {
             writable.as_mut().enable();
             {
                 let mut state = self.state.lock().unwrap();
-                if state.closed || state.end.is_some() {
+                if state.closed || state.end.is_some() || state.send_failure.is_some() {
                     return;
                 }
                 if state.messages.len() < CAPACITY {
@@ -420,18 +421,25 @@ impl Queue {
     }
 
     fn end(&self, why: Close) {
-        self.finish(match why {
-            Close::Done => Ok(()),
-            Close::Replaced => Err(ChannelError::Closed {
+        let mut state = self.state.lock().unwrap();
+        let end = match (why, state.send_failure.take()) {
+            (Close::Rejected(reason), _) => Err(ChannelError::Rejected { reason }),
+            (_, Some(reason)) => Err(ChannelError::Closed { reason }),
+            (Close::Done, None) => Ok(()),
+            (Close::Replaced, None) => Err(ChannelError::Closed {
                 reason: "replaced by a new connection".into(),
             }),
-            Close::Rejected(reason) => Err(ChannelError::Rejected { reason }),
-        });
+        };
+        state.end.get_or_insert(end);
+        self.readable.notify_all();
+        self.writable.notify_waiters();
     }
 
-    fn finish(&self, why: Result<(), ChannelError>) {
+    fn send_failed(&self, reason: String) {
         let mut state = self.state.lock().unwrap();
-        state.end.get_or_insert(why);
+        if state.end.is_none() {
+            state.send_failure.get_or_insert(reason);
+        }
         self.readable.notify_all();
         self.writable.notify_waiters();
     }
@@ -453,6 +461,9 @@ impl Queue {
             if let Some(message) = state.messages.pop_front() {
                 self.writable.notify_waiters();
                 return Ok(Some(message));
+            }
+            if let Some(reason) = state.send_failure.take() {
+                state.end = Some(Err(ChannelError::Closed { reason }));
             }
             if let Some(end) = &state.end {
                 return end.clone().map(|()| None);
@@ -511,6 +522,33 @@ mod tests {
             matches!(received.unwrap().unwrap(), Err(ChannelError::Closed { reason })
             if reason.contains("relay disconnected"))
         );
+    }
+
+    #[test]
+    fn peer_rejection_wins_until_the_send_failure_has_been_read() {
+        for rejected_first in [false, true] {
+            let queue = Queue::default();
+            if rejected_first {
+                queue.end(Close::Rejected("bad token".into()));
+            }
+            queue.send_failed("disconnected".into());
+            if !rejected_first {
+                queue.end(Close::Rejected("bad token".into()));
+            }
+            assert_eq!(
+                queue.recv(),
+                Err(ChannelError::Rejected {
+                    reason: "bad token".into()
+                })
+            );
+        }
+
+        let queue = Queue::default();
+        queue.send_failed("disconnected".into());
+        let observed = queue.recv();
+        assert!(matches!(observed, Err(ChannelError::Closed { .. })));
+        queue.end(Close::Rejected("late".into()));
+        assert_eq!(queue.recv(), observed);
     }
 
     #[test]

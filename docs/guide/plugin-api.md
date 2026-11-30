@@ -800,7 +800,7 @@ incompatible session: the far end speaks protocol 2, this side 4: upgrade the fa
 | `remove(id, unloadWaitMs?)` | 行 id，可选卸载等待毫秒数 | 无。卸载并删掉这一行 |
 | `status()` | 无 | 当前状态，与 `rutis-host status` 读的是同一份：`{"rows": [{"id": "weather", "state": "running"}, …], "services": [{"name": "weather", "provider": "weather"}, …], "calls": […]}` |
 
-`unloadWaitMs` 接受非负整数。省略时等待卸载完成。等待目标行远端卸载应答与先前有序事件处理完成共用这份预算。到期错误的数据包含 `row` 和 `stage`（`reply` 或 `events`）。宿主继续原操作并释放资源。在原操作完成前重试同一操作会等待原结果。
+`unloadWaitMs` 接受非负整数。省略时等待卸载完成。设为 0 时，调用方一旦观察到远端应答或有序事件仍待完成，就立即返回超时。纯本地行不经过这两步，传 0 也能正常完成。等待目标行远端卸载应答与先前有序事件处理完成共用这份预算。到期错误的数据包含 `row` 和 `stage`（`reply` 或 `events`）。宿主继续原操作并释放资源。在原操作完成前重试同一操作会等待原结果。
 
 `create` 全有或全无：新的行起不来（找不到模块、语法错误、配置不合 Schema、`apply` 抛错）时不留下这一行。`reload` 时新代码加载不了（语法、导入错误），旧版本继续运行；新代码在 `apply` 里失败，这一行跑新代码并以那个错误失败，改好后再 `reload`（与 [`rutis-host dev`](rutis-host.md#用-dev-开发插件) 的重新加载相同）。
 

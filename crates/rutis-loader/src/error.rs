@@ -135,6 +135,8 @@ pub enum LoaderError {
     NotReadable(String),
     #[error("{id}: unload wait timed out while {stage}")]
     UnloadTimedOut { id: String, stage: UnloadStage },
+    #[error("{id}: row operation panicked: {message}")]
+    RowOperationPanicked { id: String, message: String },
     #[error("loader is closed")]
     Closed,
 }
