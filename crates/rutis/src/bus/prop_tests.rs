@@ -743,6 +743,7 @@ impl Harness {
                     options,
                     None,
                     "probe sync listener",
+                    super::remote_site(),
                 )
             }
             BodyKind::Async => {
@@ -760,6 +761,7 @@ impl Harness {
                     options,
                     None,
                     "probe async listener",
+                    super::remote_site(),
                 )
             }
             BodyKind::RemoteSync | BodyKind::RemoteAsync => {

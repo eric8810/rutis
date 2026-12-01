@@ -473,6 +473,11 @@ jobs:
           RUTIS_TEST_RUNTIMES: bun,go,node,python
         run: bash tools/test-watchdog.sh cargo test --workspace --exclude rutis-bridge --exclude rutis-loader --exclude rutis-e2e
 
+      # The optional observability feature has tests of its own; the workspace
+      # run above builds the kernel without it.
+      - name: cargo test (rutis, observability)
+        run: bash tools/test-watchdog.sh cargo test -p rutis --features observability --test core observability
+
       # The shuttle models of the kernel (crates/rutis/src/fiber/shuttle_tests.rs,
       # #179), 1000 iterations of each scheduler (well under a second); the
       # nightly stress.yml runs at scale. Built with --cfg rutis_shuttle in
@@ -954,6 +959,8 @@ jobs:
           cargo check -p rutis-loader --features node --all-targets
           cargo check -p rutis-loader --features go --all-targets
           cargo check -p rutis-loader --features swift --all-targets
+          cargo check -p rutis --all-targets
+          cargo check -p rutis --features observability --all-targets
 
       # The test targets compile without the language features: which
       # runtimes a test run uses is RUTIS_TEST_RUNTIMES, not a feature

@@ -25,6 +25,7 @@ mod lifecycle_order;
 mod listener_table_model;
 mod load_window;
 mod marked_generations;
+mod observability;
 mod parity;
 mod service_emits;
 mod service_writer;

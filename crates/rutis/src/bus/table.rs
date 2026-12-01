@@ -56,6 +56,9 @@ pub(crate) struct Entry {
     /// A `once` entry's first call started ([`super::EventBus::start`]).
     pub claimed: AtomicBool,
     pub calls: AtomicU64,
+    /// Opaque registration site for the optional observability store.
+    #[cfg(feature = "observability")]
+    pub code_site: u32,
 }
 
 impl Entry {

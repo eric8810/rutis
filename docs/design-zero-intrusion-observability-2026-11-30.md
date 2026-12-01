@@ -2,7 +2,7 @@
 
 [English](design-zero-intrusion-observability-2026-11-30.en.md)
 
-状态：草稿，未实现。日期：2026-11-30。
+状态：第一版已实现（2026-12-01，进程内、host-only），未发布。日期：2026-11-30。
 Issue：[#1479](https://github.com/arcships/rutis/issues/1479)。
 
 ## 一、现在怎样与要解决什么
@@ -23,7 +23,7 @@ rutis 已经有按需读取的 `Ctx::diagnostics()`、事件积压快照、运�
 
 - 未启用 feature 的构建：不含观测字段、registry、histogram、ring buffer、后台 task 或观测依赖；热路径不调用观测代码。
 - 启用 feature 但 root 的 mode 为 `off`：只保留一次可预测的 mode 判断；不分配、不加观测锁、不更新观测原子量、不读取时钟、不构造字符串。
-- `metrics`：记录固定计数器、活动数、积压 gauge，以及固定桶时延 histogram；不记录逐调用业务数据。
+- `metrics`：记录固定计数器、活动 listener gauge，以及固定桶时延 histogram；不记录逐调用业务数据。
 - `sampled`：在 `metrics` 基础上按固定上限保留内部时延样本，仅用于受控排障；不记录业务数据。
 
 mode 只由宿主设置，普通插件没有设置、读取或导出观测的 API。第一版不让 mode 通过网络协议传播；跨进程插件各自只在本进程内观测。
@@ -106,13 +106,13 @@ build_id + CodeSiteId -> package / symbol / file / line
 
 ### 3.1 记录边界
 
-- `EventDispatch/Admission` 在 dispatch 被接纳后记录一次；拒绝的 dispatch 记录固定 `error`，不记录事件内容。
+- `EventDispatch/Admission` 在 `emit` 被接纳后记录一次；拒绝的 `emit` 记录固定 `error`，不记录事件内容。`parallel`、`serial`、`waterfall` 的 admission 尚未接入。
 - `EventDispatch/Selection` 只记录选择操作的聚合时延和结果。
-- `EventDispatch/QueueWait` 只记录队列等待；不得把 payload 放进等待记录。
 - `EventDispatch/Listener` 在 listener 开始和结束边界记录；panic、错误、取消统一映射为固定 outcome。
 - `ServiceCall/Lookup` 只记录 lookup 结果类别；服务类型的内部 `TypeKey` 不向快照输出。
-- `ServiceCall/Invoke` 只记录调用结果类别和时延；方法参数和返回值永不进入观测。
 - `FiberLifecycle/Apply` 与 `Cleanup` 记录生命周期阶段和固定 outcome；cleanup 名称不作为动态 label。
+
+`QueueWait`、`ServiceCall/Invoke` 和 `BridgeRoundtrip` 已在枚举中保留，但第一版尚未接入；接入时沿用同一组固定 key 和隐私规则。
 
 每个边界使用固定容量 counter/gauge/histogram。不会为每一次调用创建 span、字符串或 ring-buffer 项。
 
@@ -145,8 +145,8 @@ listener 注册时取得 `CodeSiteId` 并存进内部 entry；dispatch 只复制
 
 - **承诺**：未启用 `observability` 的构建不含观测字段和调用点。用 feature-off 编译、符号/反汇编检查和现有事件/运行时基准验证。
 - **承诺**：feature 开启但 mode=`off` 不创建观测分配、task、锁竞争或持久化文件；`close_memory` 与 `close_cpu` 必须通过。
-- **承诺**：在固定机器、固定 CPU、固定 commit 上，现有 dispatch 和 lookup 基准相对 feature-off 对照不超过 1%；若做不到，必须改为编译两个入口，不得放宽为默认产品成本。
-- **参考值**：`metrics` 和 `sampled` 的额外 ns/op、分配和内存成本单独报告，不伪装成零成本；跨进程延迟只作参考。
+- **参考值（2026-12-01，基线 a311eeac，Linux，`taskset -c 2`，同进程 7 轮交替，20 万次 `serial`）**：feature-off 相对基线为 -1.5% 到 -0.2%，在噪声内；feature 开启但 mode=`off` 为 +1.7% 到 +2.4%，**未达到 1% 的验收目标**。因此第一版不把“mode=off 不超过 1%”写作承诺；后续按本稿原计划编译 off/metrics 双入口。
+- **参考值**：`metrics` 和 `sampled` 的额外 ns/op、分配和内存成本尚未测量，必须单独报告，不伪装成零成本；跨进程延迟只作参考。
 
 测试不得用跨机器的绝对 ns 数值作门槛。性能测试和 allocator 测试按现有独占进程规则运行。
 
@@ -162,7 +162,9 @@ listener 注册时取得 `CodeSiteId` 并存进内部 entry；dispatch 只复制
 
 ### 4.2 宿主持有者
 
-启用 `observability` feature 后，宿主在创建 root 前设置 mode，并通过 host-only API 读取快照。快照包含固定枚举、计数、gauge、固定桶、必要时的有界内部样本和不透明 site ID；不包含事件内容、调用参数、返回值、用户标识、文件路径或原始错误。
+启用 `observability` feature 后，宿主用 `Ctx::root_with_instrument_mode` 或 `Ctx::root_with_sink_and_instrument_mode` 在创建 root 时设置 mode，并用 `CtxHost::observability_snapshot()` 读取快照；`CtxHost::instrument_mode()` 返回该 root 的固定 mode。类型在 `rutis::host::observability` 下。快照包含固定枚举、计数、活跃 listener 数、固定桶、`sampled` 下的有界内部样本和不透明 site ID；不包含事件内容、调用参数、返回值、用户标识、文件路径或原始错误。
+
+第一版的固定上限：每个 root 512 个 `(operation, phase, site)` 聚合 key，256 个动态 listener 注册 site，`sampled` 64 条内部样本。超过上限的记录丢弃或归入 `unknown`，不会增长。
 
 不开启 feature 时，相关 API 不存在，宿主代码不能误以为已收集指标。启用 feature 但 mode=`off` 时，快照为空，且没有观测 task 或文件。`metrics` 只给出聚合值；`sampled` 的样本有固定上限且只用于受控排障。
 
@@ -186,13 +188,13 @@ listener 注册时取得 `CodeSiteId` 并存进内部 entry；dispatch 只复制
 
 ## 六、实施拆分
 
-1. **类型与 feature**：增加 `observability` feature、`OperationId`、`Phase`、`CodeSiteId`、`OutcomeCode`、`InstrumentMode`；feature-off 不增加公开 API 和内部字段。
-2. **聚合后端**：实现固定容量 counter/gauge/fixed-bucket histogram、root shared state 和 host-only snapshot；完成 `off`/`aggregate`/`timed` 语义测试。
-3. **事件边界**：接入 admission、selection、queue wait、listener；listener 注册时保存 site，验证五种 dispatch mode 一致。
-4. **服务和生命周期边界**：接入 lookup、invoke、apply、cleanup；确保错误、取消、panic 映射为固定 outcome。
-5. **site/source map**：登记核心 site；为 Rust listener 的注册位置提供 feature 内部映射；增加 site 上限、collision 和 `unknown` 测试。稳定业务 site 作为后续 SDK 兼容步骤，不强迫既有插件改码。
-6. **性能和隐私验收**：补 feature-off 编译检查、mode-off 分配/CPU 检查、三模式基准、snapshot 禁词测试、无网络/无文件测试。
-7. **文档和后续导出**：补中英文用户文档；Prometheus/JSON、跨进程 trace、采样记录和产品告警另开设计。
+1. **类型与 feature**：已完成。`observability` feature、`OperationId`、`Phase`、`CodeSiteId`、`OutcomeCode`、`InstrumentMode`；feature-off 不增加公开 API 和内部字段。
+2. **聚合后端**：已完成。固定容量 counter/active gauge/fixed-bucket histogram、root shared state 和 host-only snapshot；`off`/`metrics`/`sampled` 语义测试已覆盖。
+3. **事件边界**：第一版完成 `emit` admission、selection 和 listener；listener 注册时保存 site。`QueueWait` 和 `parallel`/`serial`/`waterfall` 的 admission 尚未接入。
+4. **服务和生命周期边界**：第一版完成 lookup、apply、cleanup；`Invoke` 尚未接入。错误、panic、取消映射为固定 outcome。
+5. **site/source map**：第一版完成核心 site 和 Rust listener 注册位置映射，动态 site 上限 256。source map 工具和稳定业务 site 尚未实现。
+6. **性能和隐私验收**：已补 feature-off 编译检查、snapshot 禁词测试、CI 中的 feature-on 测试，以及一次同进程 A/B 参考测量；mode=off 实测 +2.4%，超过 1% 目标，双入口优化、分配/CPU、无网络/无文件和 `metrics` 基准仍需补齐。
+7. **文档和后续导出**：中英文设计稿已补；Prometheus/JSON、跨进程 trace、稳定业务 site 和产品告警另开设计。
 
 ## 七、不在本稿
 

@@ -2,7 +2,7 @@
 
 [中文](design-zero-intrusion-observability-2026-11-30.md)
 
-Status: draft, not implemented. Date: 2026-11-30.
+Status: first version implemented (2026-12-01, in process, host-only), unreleased. Date: 2026-11-30.
 Issue: [#1479](https://github.com/arcships/rutis/issues/1479).
 
 ## 1. Where things stand and what to solve
@@ -23,7 +23,7 @@ This design covers only **in-process, host-readable, off-by-default, aggregated 
 
 - A build without the feature contains no observability fields, registry, histogram, ring buffer, background task, or observability dependency; hot paths do not call observability code.
 - With the feature enabled but the root mode set to `off`, the path performs only one predictable mode check; it does not allocate, take an observability lock, update an observability atomic, read the clock, or construct a string.
-- `metrics` records fixed counters, active gauges, backlog gauges, and fixed-bucket latency histograms; it does not record per-call business data.
+- `metrics` records fixed counters, an active-listener gauge, and fixed-bucket latency histograms; it does not record per-call business data.
 - `sampled` adds a fixed-capacity set of internal latency samples to `metrics` for controlled troubleshooting; it does not record business data.
 
 Only the host sets the mode. Ordinary plugins have no API to set, read, or export observability. The first version does not propagate the mode through the wire protocol; out-of-process plugins are observed only inside their own process.
@@ -106,13 +106,13 @@ This design adds no observability fields to `rutis-host` text output, ordinary p
 
 ### 3.1 Recording boundaries
 
-- `EventDispatch/Admission` records once after a dispatch is admitted; a rejected dispatch records fixed `error` without event data.
+- `EventDispatch/Admission` records once after an `emit` is admitted; a rejected `emit` records fixed `error` without event data. Admission for `parallel`, `serial`, and `waterfall` is not wired yet.
 - `EventDispatch/Selection` records aggregate selection latency and outcome only.
-- `EventDispatch/QueueWait` records queue wait only; it never stores payloads.
 - `EventDispatch/Listener` records listener start/end boundaries; panic, error, and cancellation map to fixed outcomes.
 - `ServiceCall/Lookup` records only the lookup outcome category; the internal `TypeKey` is not exposed in a snapshot.
-- `ServiceCall/Invoke` records only outcome and latency; arguments and results never enter observability.
 - `FiberLifecycle/Apply` and `Cleanup` record the lifecycle phase and fixed outcome; cleanup names are not dynamic labels.
+
+`QueueWait`, `ServiceCall/Invoke`, and `BridgeRoundtrip` keep their enum values but are not wired in the first version; they will use the same fixed keys and privacy rules.
 
 Each boundary uses fixed-capacity counters, gauges, and histograms. No span, string, or ring-buffer item is allocated per call.
 
@@ -145,8 +145,8 @@ Performance numbers follow the quality standard and are labelled as “guarantee
 
 - **Guarantee:** a build without `observability` contains no observability fields or call sites. Verify with feature-off compilation, symbol/disassembly checks, and existing event/runtime benchmarks.
 - **Guarantee:** feature enabled with mode=`off` creates no observability allocation, task, lock contention, or persistent file; `close_memory` and `close_cpu` must pass.
-- **Guarantee:** on a fixed machine, CPU, and commit, existing dispatch and lookup benchmarks must stay within 1% of the feature-off comparison. If this cannot be met, use separate compiled entry points instead of weakening the product cost guarantee.
-- **Reference value:** report `metrics` and `sampled` overhead separately; never present it as zero cost. Cross-process latency is reference-only.
+- **Reference value (2026-12-01, baseline a311eeac, Linux, `taskset -c 2`, 7 alternating same-process rounds, 200k `serial` calls):** feature-off is -1.5% to -0.2% versus the baseline, within noise; feature enabled with mode=`off` is +1.7% to +2.4%, **missing the 1% acceptance target**. The first version therefore does not promise “mode=off within 1%”; the planned off/metrics dual entry points remain a follow-up.
+- **Reference value:** `metrics` and `sampled` overhead has not been measured yet and must be reported separately; never present it as zero cost. Cross-process latency is reference-only.
 
 Tests must not gate on absolute nanoseconds across machines. Performance and allocator tests follow the existing exclusive-process rules.
 
@@ -162,7 +162,9 @@ Tests must not gate on absolute nanoseconds across machines. Performance and all
 
 ### 4.2 Host owners
 
-With the `observability` feature enabled, the host sets the mode before creating a root and reads a host-only snapshot. The snapshot contains fixed enums, counts, gauges, fixed buckets, bounded internal samples when enabled, and opaque site IDs; it contains no event content, call arguments, results, user identifiers, file paths, or raw errors.
+With the `observability` feature enabled, the host sets the mode when creating a root with `Ctx::root_with_instrument_mode` or `Ctx::root_with_sink_and_instrument_mode`, and reads a snapshot with `CtxHost::observability_snapshot()`; `CtxHost::instrument_mode()` returns the root's fixed mode. The types live under `rutis::host::observability`. The snapshot contains fixed enums, counts, the active-listener gauge, fixed buckets, bounded internal samples under `sampled`, and opaque site IDs; it contains no event content, call arguments, results, user identifiers, file paths, or raw errors.
+
+The first version has fixed limits: 512 `(operation, phase, site)` aggregate keys per root, 256 dynamic listener registration sites, and 64 internal `sampled` records. Records beyond a limit are dropped or mapped to `unknown`; nothing grows.
 
 Without the feature, the APIs do not exist, so host code cannot assume that metrics were collected. With the feature enabled but mode=`off`, the snapshot is empty and no observability task or file exists. `metrics` exposes aggregates only; `sampled` has a fixed sample limit and is for controlled troubleshooting.
 
@@ -186,13 +188,13 @@ Product users have no observability API and cannot see operation, phase, `CodeSi
 
 ## 6. Implementation
 
-1. **Types and feature:** add the `observability` feature, `OperationId`, `Phase`, `CodeSiteId`, `OutcomeCode`, and `InstrumentMode`; feature-off builds add no public API or internal field.
-2. **Aggregate backend:** implement fixed-capacity counters/gauges/fixed-bucket histograms, root shared state, and a host-only snapshot; test `off`/`aggregate`/`timed` semantics.
-3. **Event boundaries:** instrument admission, selection, queue wait, and listeners; store a site at listener registration and verify all five dispatch modes.
-4. **Service and lifecycle boundaries:** instrument lookup, invoke, apply, and cleanup; map errors, cancellation, and panic to fixed outcomes.
-5. **Sites/source map:** register core sites; provide a feature-internal mapping for Rust listener registration sites; test site limits, collisions, and `unknown`. Stable business sites are a later SDK compatibility step and are not required of existing plugins.
-6. **Performance and privacy acceptance:** add feature-off build checks, mode-off allocation/CPU checks, three-mode benchmarks, snapshot deny-list tests, and no-network/no-file tests.
-7. **Documentation and later exporters:** add bilingual user documentation; design Prometheus/JSON, cross-process tracing, sampled records, and product alerts separately.
+1. **Types and feature:** done. The `observability` feature, `OperationId`, `Phase`, `CodeSiteId`, `OutcomeCode`, and `InstrumentMode`; feature-off builds add no public API or internal field.
+2. **Aggregate backend:** done. Fixed-capacity counters/active gauge/fixed-bucket histograms, root shared state, and a host-only snapshot; `off`/`metrics`/`sampled` semantics are covered by tests.
+3. **Event boundaries:** the first version covers `emit` admission, selection, and listeners; a site is stored at listener registration. `QueueWait` and admission for `parallel`/`serial`/`waterfall` are not wired yet.
+4. **Service and lifecycle boundaries:** the first version covers lookup, apply, and cleanup; `Invoke` is not wired yet. Errors, panic, and cancellation map to fixed outcomes.
+5. **Sites/source map:** the first version covers core sites and Rust listener registration sites, with 256 dynamic sites. Source-map tooling and stable business sites are not implemented.
+6. **Performance and privacy acceptance:** feature-off build checks, snapshot deny-list tests, a CI feature-on test, and one same-process A/B reference measurement are in place; mode=off measured +2.4%, above the 1% target, so dual entry points, allocation/CPU, no-network/no-file, and `metrics` benchmarks still need work.
+7. **Documentation and later exporters:** both design documents are updated; Prometheus/JSON, cross-process tracing, stable business sites, and product alerts need separate designs.
 
 ## 7. Out of scope
 

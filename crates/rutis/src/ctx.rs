@@ -20,8 +20,13 @@ use crate::fiber::{
     FiberInner, FiberState, FiberView, Intent, PluginId, TransitionTask,
 };
 use crate::host::CtxHost;
+use crate::instrument::InstrumentMode;
 use crate::internal::CtxInternal;
 use crate::key::{InstanceId, Key, ScopeId, TypeKey};
+#[cfg(feature = "observability")]
+use crate::observability::{
+    outcome_of, Instrumentation, ObservabilitySnapshot, OperationId, Phase, SITE_SERVICE_LOOKUP,
+};
 use crate::plugin::{DynPlugin, PluginFactory};
 use crate::registry::{Binding, Registry, StoredValue, ValueSlot};
 use crate::writer::ServiceWriter;
@@ -42,6 +47,21 @@ pub(crate) struct Shared {
     /// What names keys in those reports (`CtxHost::name_keys_with`), held
     /// by whoever added them.
     pub key_namers: Mutex<Vec<std::sync::Weak<crate::host::KeyNamer>>>,
+    /// Fixed for the life of this root; `Off` has no store.
+    #[cfg(feature = "observability")]
+    pub instrument: Instrumentation,
+}
+
+impl Shared {
+    #[cfg(feature = "observability")]
+    pub(crate) fn metrics(&self) -> Option<&crate::observability::Metrics> {
+        self.instrument.metrics()
+    }
+
+    #[cfg(feature = "observability")]
+    pub(crate) fn metrics_arc(&self) -> Option<Arc<crate::observability::Metrics>> {
+        self.instrument.metrics_arc()
+    }
 }
 
 pub(crate) struct CtxInner {
@@ -122,6 +142,27 @@ fn report_timer_error(sink: &ErrorSink, owner: &str, error: Error) {
 }
 
 impl Ctx {
+    fn make_root(handle: Handle, sink: ErrorSink, mode: InstrumentMode) -> Ctx {
+        #[cfg(not(feature = "observability"))]
+        let _ = mode;
+        let shared = Arc::new(Shared {
+            admission: crate::sync::Mutex::new(()),
+            handle,
+            bus: EventBus::new(),
+            registry: Registry::new(),
+            error_sink: sink,
+            next_plugin_id: AtomicU64::new(1),
+            closing: AtomicBool::new(false),
+            shutdown_task: Mutex::new(None),
+            waiting_report: Mutex::new(Some(crate::fiber::waiting::DEFAULT_REPORT_AFTER)),
+            key_namers: Mutex::new(Vec::new()),
+            #[cfg(feature = "observability")]
+            instrument: Instrumentation::new(mode),
+        });
+        let root_fiber = spawn_fiber(&shared, None, None, true);
+        root_fiber.ctx.clone()
+    }
+
     pub(crate) fn new_child(
         shared: Arc<Shared>,
         parent: &Ctx,
@@ -377,6 +418,27 @@ impl Ctx {
     }
 
     fn require_inner<T: ?Sized + Send + Sync + 'static>(
+        &self,
+        key: TypeKey,
+        location: &'static std::panic::Location<'static>,
+        provision: Option<&crate::service::Provision>,
+    ) -> Result<Arc<T>, ServiceReadError> {
+        #[cfg(feature = "observability")]
+        {
+            let sample = self.shared().metrics().map(|metrics| {
+                metrics.start(OperationId::ServiceCall, Phase::Lookup, SITE_SERVICE_LOOKUP)
+            });
+            let result = self.require_inner_impl(key, location, provision);
+            if let Some(sample) = sample {
+                sample.finish(outcome_of(result.is_ok()));
+            }
+            result
+        }
+        #[cfg(not(feature = "observability"))]
+        self.require_inner_impl(key, location, provision)
+    }
+
+    fn require_inner_impl<T: ?Sized + Send + Sync + 'static>(
         &self,
         key: TypeKey,
         location: &'static std::panic::Location<'static>,
@@ -1429,20 +1491,31 @@ impl crate::host::CtxHost for Ctx {
     }
 
     fn root_with_sink(handle: Handle, sink: ErrorSink) -> Ctx {
-        let shared = Arc::new(Shared {
-            admission: crate::sync::Mutex::new(()),
-            handle,
-            bus: EventBus::new(),
-            registry: Registry::new(),
-            error_sink: sink,
-            next_plugin_id: AtomicU64::new(1),
-            closing: AtomicBool::new(false),
-            shutdown_task: Mutex::new(None),
-            waiting_report: Mutex::new(Some(crate::fiber::waiting::DEFAULT_REPORT_AFTER)),
-            key_namers: Mutex::new(Vec::new()),
-        });
-        let root_fiber = spawn_fiber(&shared, None, None, true);
-        root_fiber.ctx.clone()
+        Self::make_root(handle, sink, InstrumentMode::Off)
+    }
+
+    #[cfg(feature = "observability")]
+    fn root_with_instrument_mode(handle: Handle, mode: InstrumentMode) -> Ctx {
+        Self::make_root(handle, default_sink(), mode)
+    }
+
+    #[cfg(feature = "observability")]
+    fn root_with_sink_and_instrument_mode(
+        handle: Handle,
+        sink: ErrorSink,
+        mode: InstrumentMode,
+    ) -> Ctx {
+        Self::make_root(handle, sink, mode)
+    }
+
+    #[cfg(feature = "observability")]
+    fn instrument_mode(&self) -> InstrumentMode {
+        self.0.shared.instrument.mode()
+    }
+
+    #[cfg(feature = "observability")]
+    fn observability_snapshot(&self) -> ObservabilitySnapshot {
+        self.0.shared.instrument.snapshot()
     }
 
     fn root_view(&self) -> Option<FiberView> {

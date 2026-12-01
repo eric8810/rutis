@@ -17,6 +17,8 @@ use crate::events::{
     Candidate, CatchUnwind, FilterAnswer, ListenerInfo, ListenerKind, Mode, Payload, PayloadRef,
     RawTerminal, RemoteCall, RemoteNext, RemoteSyncCall, Value,
 };
+#[cfg(feature = "observability")]
+use crate::observability::{outcome_of, CallSample, CodeSiteId};
 use crate::BoxFuture;
 
 /// One call's view of its dispatch.
@@ -28,6 +30,9 @@ pub(crate) struct Inv<'a> {
     pub event: PayloadRef<'a>,
     pub dispatch: u64,
     pub origin: Option<u64>,
+    /// `None` when this root collects nothing; then no call site reads a clock.
+    #[cfg(feature = "observability")]
+    pub metrics: Option<&'a crate::observability::Metrics>,
 }
 
 /// An [`Inv`] that owns what it refers to, for calls that outlive the
@@ -40,6 +45,8 @@ pub(crate) struct OwnedInv {
     pub payload: Payload,
     pub dispatch: u64,
     pub origin: Option<u64>,
+    #[cfg(feature = "observability")]
+    pub metrics: Option<Arc<crate::observability::Metrics>>,
 }
 
 impl OwnedInv {
@@ -52,6 +59,8 @@ impl OwnedInv {
             event: self.payload.as_ref(),
             dispatch: self.dispatch,
             origin: self.origin,
+            #[cfg(feature = "observability")]
+            metrics: self.metrics.as_deref(),
         }
     }
 }
@@ -361,27 +370,63 @@ pub(crate) fn call_async<'a>(
     inv: &'a Inv<'a>,
     next: Option<AsyncNext>,
 ) -> BoxFuture<'a, Result<Option<Value>, Error>> {
+    #[cfg(feature = "observability")]
+    let sample = listener_sample(inv, entry);
     match &entry.body {
-        Body::Async(listener) => Box::pin(async move {
-            caught(
-                CatchUnwind::new(async move { listener.call(&entry.ctx, inv, next).await }).await,
-            )
-        }),
+        Body::Async(listener) => {
+            #[cfg(feature = "observability")]
+            let sample = sample;
+            Box::pin(async move {
+                let out = caught(
+                    CatchUnwind::new(async move { listener.call(&entry.ctx, inv, next).await })
+                        .await,
+                );
+                #[cfg(feature = "observability")]
+                if let Some(sample) = sample {
+                    sample.finish(outcome_of(out.is_ok()));
+                }
+                out
+            })
+        }
         Body::Sync(listener) => {
             let out = catch_unwind(AssertUnwindSafe(|| listener.call(&entry.ctx, inv, None)))
                 .unwrap_or_else(|panic| Err(panic_error(panic)));
+            #[cfg(feature = "observability")]
+            if let Some(sample) = sample {
+                sample.finish(outcome_of(out.is_ok()));
+            }
             Box::pin(std::future::ready(out))
         }
         Body::Remote(remote) => match next {
-            None => Box::pin(async move {
-                caught(
-                    CatchUnwind::new(
-                        async move { remote.call(RemoteCall { inv, next: None }).await },
-                    )
-                    .await,
-                )
-            }),
-            Some(next) => remote_waterfall(&**remote, inv, next),
+            None => {
+                #[cfg(feature = "observability")]
+                let sample = sample;
+                Box::pin(async move {
+                    let out = caught(
+                        CatchUnwind::new(async move {
+                            remote.call(RemoteCall { inv, next: None }).await
+                        })
+                        .await,
+                    );
+                    #[cfg(feature = "observability")]
+                    if let Some(sample) = sample {
+                        sample.finish(outcome_of(out.is_ok()));
+                    }
+                    out
+                })
+            }
+            Some(next) => {
+                #[cfg(feature = "observability")]
+                if let Some(sample) = sample {
+                    let out = remote_waterfall(&**remote, inv, next);
+                    return Box::pin(async move {
+                        let result = out.await;
+                        sample.finish(outcome_of(result.is_ok()));
+                        result
+                    });
+                }
+                remote_waterfall(&**remote, inv, next)
+            }
         },
     }
 }
@@ -507,27 +552,34 @@ pub(crate) fn call_sync(
     inv: &Inv<'_>,
     next: Option<SyncNext<'_>>,
 ) -> Result<Option<Value>, Error> {
-    match &entry.body {
+    #[cfg(feature = "observability")]
+    let sample = listener_sample(inv, entry);
+    let out = match &entry.body {
         Body::Sync(listener) => user_call(&entry.ctx, || listener.call(&entry.ctx, inv, next)),
         Body::Async(_) => Err(async_listener(entry, inv)),
         Body::Remote(remote) => {
             if remote.kind() == ListenerKind::Async {
-                return Err(async_listener(entry, inv));
-            }
-            if next.is_some() {
+                Err(async_listener(entry, inv))
+            } else if next.is_some() {
                 // The protocol has no synchronous `next` to hand a listener
                 // in another process (events protocol §5.4): for a
                 // synchronous waterfall it can only be called asynchronously.
-                return Err(ErrorKind::AsyncListener {
+                Err(ErrorKind::AsyncListener {
                     name: inv.name.to_string(),
                     listener: format!("{}, in another process,", entry.info.describe()),
                     mode: inv.mode,
                 }
-                .into());
+                .into())
+            } else {
+                user_call(&entry.ctx, || remote.call_sync(RemoteSyncCall { inv }))
             }
-            user_call(&entry.ctx, || remote.call_sync(RemoteSyncCall { inv }))
         }
+    };
+    #[cfg(feature = "observability")]
+    if let Some(sample) = sample {
+        sample.finish(outcome_of(out.is_ok()));
     }
+    out
 }
 
 // ── modes ────────────────────────────────────────────────────────
@@ -636,8 +688,21 @@ pub(crate) fn call_sync_listener(
     listener: &dyn crate::events::ErasedSync,
     inv: &Inv<'_>,
 ) -> Result<Option<Value>, Error> {
-    catch_unwind(AssertUnwindSafe(|| listener.call(&entry.ctx, inv, None)))
-        .unwrap_or_else(|panic| Err(panic_error(panic)))
+    #[cfg(feature = "observability")]
+    let sample = listener_sample(inv, entry);
+    let out = catch_unwind(AssertUnwindSafe(|| listener.call(&entry.ctx, inv, None)))
+        .unwrap_or_else(|panic| Err(panic_error(panic)));
+    #[cfg(feature = "observability")]
+    if let Some(sample) = sample {
+        sample.finish(outcome_of(out.is_ok()));
+    }
+    out
+}
+
+#[cfg(feature = "observability")]
+fn listener_sample<'a>(inv: &'a Inv<'a>, entry: &Entry) -> Option<CallSample<'a>> {
+    inv.metrics
+        .map(|metrics| metrics.start_listener(CodeSiteId::from_raw(entry.code_site)))
 }
 
 pub(crate) fn report_listener(ctx: &Ctx, name: &str, entry: &Entry, error: Error) {

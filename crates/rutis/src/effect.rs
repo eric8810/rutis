@@ -5,6 +5,8 @@ use tokio::sync::Notify;
 
 use crate::error::{aggregate_arcs, panic_error, Error, ErrorKind};
 use crate::fiber::FiberInner;
+#[cfg(feature = "observability")]
+use crate::observability::{outcome_of, OperationId, Phase, SITE_FIBER_CLEANUP};
 use crate::BoxFuture;
 
 /// The cleanup a plugin hands back. A cleanup may fail; a closure that needs
@@ -115,10 +117,30 @@ impl EffectRecord {
         if let Some(mut cleanups) = self.claim() {
             let this = self.clone();
             let runner = handle.clone();
+            #[cfg(feature = "observability")]
+            let observer = self
+                .owner
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .map(|fiber| fiber.ctx.clone());
             crate::sync::spawn(handle, async move {
+                #[cfg(feature = "observability")]
+                let sample = observer.as_ref().and_then(|ctx| {
+                    ctx.shared().metrics().map(|metrics| {
+                        metrics.start(
+                            OperationId::FiberLifecycle,
+                            Phase::Cleanup,
+                            SITE_FIBER_CLEANUP,
+                        )
+                    })
+                });
                 // 清理全程 panic 兜底(评审 #7/#11):任何 panic 转为
                 // PluginFailed 错误,任务必定写回 Done,不卡 Draining
                 let err = run_cleanups(&mut cleanups, &runner).await;
+                #[cfg(feature = "observability")]
+                if let Some(sample) = sample {
+                    sample.finish(outcome_of(err.is_none()));
+                }
                 this.finish(err);
             });
         }

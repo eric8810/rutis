@@ -24,6 +24,8 @@ rutis-macros = { path = "../rutis-macros", version = "0.25.0" }
 # Test hooks only (`EventBus::on_selected_for_testing`): what a conformance
 # runner needs to see of a dispatch. Never part of a product build.
 testing = []
+# Optional, host-only in-memory observability. Not a default feature.
+observability = []
 
 # The shuttle models (src/shuttle_tests.rs, #179): built with
 # `RUSTFLAGS="--cfg rutis_shuttle"` only, never by a plain build.

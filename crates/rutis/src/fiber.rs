@@ -15,6 +15,8 @@ use crate::effect::{Effect, EffectRecord};
 use crate::error::{aggregate_arcs, panic_error, Error, ErrorKind, ServiceReadFailure};
 use crate::events::{CatchUnwind, Event};
 use crate::key::{InstanceId, ScopeId, TypeKey};
+#[cfg(feature = "observability")]
+use crate::observability::{outcome_of, OperationId, Phase, SITE_FIBER_APPLY};
 use crate::{BoxFuture, DynPlugin, PluginFactory};
 
 mod state;
@@ -1143,9 +1145,17 @@ impl FiberInner {
         // 预取消(dispose/restart/驱逐)使观察 token 的插件经 ctx.cancelled()
         // 协作返回;不观察则 dispose 无限等待(协作取消限制,D27)。
         let ctx = this.ctx.for_generation(generation);
+        #[cfg(feature = "observability")]
+        let apply_sample = ctx.shared().metrics().map(|metrics| {
+            metrics.start(OperationId::FiberLifecycle, Phase::Apply, SITE_FIBER_APPLY)
+        });
         // async block 把创建 Future 的同步回调也放进 unwind 边界。
         let outcome = CatchUnwind::new(async { plugin.apply(&ctx).await }).await;
         let result: Result<Effect, Error> = outcome.unwrap_or_else(|p| Err(panic_error(p)));
+        #[cfg(feature = "observability")]
+        if let Some(sample) = apply_sample {
+            sample.finish(outcome_of(result.is_ok()));
+        }
         match result {
             Ok(effect) => {
                 let record = EffectRecord::from(

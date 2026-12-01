@@ -53,8 +53,11 @@ pub mod events;
 mod fiber;
 mod future;
 pub mod host;
+mod instrument;
 pub mod internal;
 mod key;
+#[cfg(feature = "observability")]
+mod observability;
 mod plugin;
 mod registry;
 mod service;
